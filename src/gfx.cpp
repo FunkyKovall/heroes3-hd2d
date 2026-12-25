@@ -1,6 +1,7 @@
 #include <thread>
 #include "gfx.h"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <mutex>
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -171,26 +172,32 @@ void gfx_dump(const char* path, int what, bool wait)
 bool g_bare; // (test) the map without the interface
 static FILE* s_rec;
 static int s_rec_left;
-static double s_rec_step, s_rec_next;
-void gfx_record(const char* path, int n, float fps) // (test) the next n pictures, fps a second at most: w, h, then ms and RGB rows (bottom up) each
+static double s_rec_step;
+static std::atomic<double> s_rec_at{ 0 }, s_rec_off{ 0 }; // while it records, time goes on by one picture's length at each picture, for the game too
+double test_clock(double real) { const double a = s_rec_at; return a ? a : real + s_rec_off; }
+DWORD WINAPI test_ms() { return (DWORD)(uint64_t)(now() * 1000); }
+void gfx_record(const char* path, int n, float fps) // (test) the next n pictures, fps of them a second: w, h, then ms and RGB rows (bottom up) each
 {
 	std::lock_guard<std::mutex> l(s_dump_mx);
-	if (!s_rec && (s_rec = fopen(path, "wb"))) s_rec_left = n, s_rec_step = 1 / std::max(fps, 1.f), s_rec_next = 0;
+	if (s_rec || !(s_rec = fopen(path, "wb"))) return;
+	s_rec_left = -n, s_rec_step = 1 / std::max(fps, 1.f), s_rec_at = now();
 }
-int gfx_recording() { std::lock_guard<std::mutex> l(s_dump_mx); return s_rec ? s_rec_left : 0; }
+int gfx_recording() { std::lock_guard<std::mutex> l(s_dump_mx); return s_rec ? abs(s_rec_left) : 0; }
 static void record_frame(int w, int h, double now) // (s_final is bound)
 {
 	std::lock_guard<std::mutex> l(s_dump_mx);
-	if (!s_rec || now < s_rec_next) return;
+	if (!s_rec) return;
 	static std::vector<uint8_t> px;
-	if (!s_rec_next) { int32_t d[2] = { w, h }; fwrite(d, 4, 2, s_rec); s_rec_next = now; }
+	if (s_rec_left < 0) { int32_t d[2] = { w, h }; fwrite(d, 4, 2, s_rec); s_rec_left = -s_rec_left; }
 	px.resize((size_t)w * h * 3);
 	glPixelStorei(GL_PACK_ALIGNMENT, 1);
 	glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
 	const uint32_t ms = (uint32_t)(uint64_t)(now * 1000);
 	fwrite(&ms, 4, 1, s_rec), fwrite(px.data(), 1, px.size(), s_rec);
-	s_rec_next = std::max(s_rec_next + s_rec_step, now - s_rec_step);
-	if (--s_rec_left <= 0) fclose(s_rec), s_rec = nullptr;
+	const double next = s_rec_at + s_rec_step;
+	if (--s_rec_left > 0) { s_rec_at = next; return; }
+	fclose(s_rec), s_rec = nullptr;
+	s_rec_at = 0, s_rec_off = 0, s_rec_off = next - ::now();
 }
 static std::string s_dump_base;
 static void save_layer(GLuint tex, int w, int h, const char* name, int mode)
@@ -213,8 +220,6 @@ static DWORD WINAPI render_thread(void*)
 	if (const char* e = getenv("H3HD_SIZE")) sscanf(e, "%dx%d", &fixed_w, &fixed_h);
 	std::shared_ptr<World> a, b; // the last two drawings of the map
 	double t0 = 0, span = 0.05;
-	LARGE_INTEGER hz, q;
-	QueryPerformanceFrequency(&hz);
 	int frames = 0;
 	double since = 0;
 	uint32_t pic = 0;
@@ -223,8 +228,7 @@ static DWORD WINAPI render_thread(void*)
 		int pw, ph;
 		const bool fresh = scene_picture(pic, pw, ph, map, take_picture);
 		if (!s_ui) { Sleep(5); continue; }
-		QueryPerformanceCounter(&q);
-		const double now = double(q.QuadPart) / hz.QuadPart;
+		const double now = ::now();
 		if (auto f = scene_latest(); f && f != b) {
 			a = b ? b : f, b = f;
 			if (a->map != b->map || a->z != b->z) a = b;

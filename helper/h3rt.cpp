@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include "nvsdk_ngx_helpers.h" // NVIDIA DLSS SDK (include dir + nvsdk_ngx_s.lib on the build line)
 #include "nvsdk_ngx_helpers_d3d.h"
 #include "h3rt_shared.h"
@@ -55,6 +56,7 @@ static void status(uint32_t bits, const char* msg)
 	strncpy_s(sh->message, msg, _TRUNCATE);
 	logf("status: %s\n", msg);
 }
+static std::string nr_said; // the last word on DLSS 5
 static void note(const char* fmt, ...) // a line for the game's menu (and the log); keeps the status bits
 {
 	char msg[256];
@@ -62,6 +64,7 @@ static void note(const char* fmt, ...) // a line for the game's menu (and the lo
 	va_start(a, fmt);
 	vsnprintf(msg, sizeof msg, fmt, a);
 	va_end(a);
+	if (!strncmp(msg, "DLSS 5", 6)) nr_said = msg;
 	status(sh->status, msg);
 }
 
@@ -790,6 +793,12 @@ static void frame_present(const H3rtFrame& f, UINT a) // DLSS on the lit world
 		transition(out, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_RENDER_TARGET);
 	}
 	sh->dlss_done = done;
+	static bool nr_on;
+	if (nr_on != (f.dlss5 != 0)) { // the menu's line follows the switch
+		nr_on = !nr_on;
+		if (!nr_on) note("DLSS ready");
+		else if (!nr_said.empty()) note("%s", nr_said.c_str());
+	}
 	if (done && f.dlss5 && nr_load() && nr_ready(f))
 		nr_pass(f, f.reset, a * 8);
 	transition(out, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COMMON);

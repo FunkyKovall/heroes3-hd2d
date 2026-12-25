@@ -26,11 +26,13 @@ constexpr uint32_t DEF_VT = 0x63d6b0;
 #define PLAYER at<char*>(0x69ccfc)
 #define SCREEN at<char*>(at<uint32_t>(0x6992d0) + 0x40)
 
+double test_clock(double real);
 double now()
 {
 	LARGE_INTEGER q, hz;
 	QueryPerformanceCounter(&q), QueryPerformanceFrequency(&hz);
-	return double(q.QuadPart) / hz.QuadPart;
+	const double t = double(q.QuadPart) / hz.QuadPart;
+	return g_test ? test_clock(t) : t;
 }
 
 // ---------------------------------------------------------------- what goes to the renderer

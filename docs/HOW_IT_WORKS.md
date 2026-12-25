@@ -4,7 +4,7 @@ HD Mod can draw the game through DirectDraw. In that mode it loads `ddraw.dll`, 
 
 `h3rt.exe` is a 64-bit helper, because DLSS and DirectX Raytracing are 64-bit only. It shares the frame's images and triangles with the game through shared memory and shared GPU images, traces rays, runs DLSS and hands the picture back.
 
-Nothing is stored: every picture is taken from the running game after the game has decoded it. There is no replacement art, and no AI upscaling of the art.
+Nothing is stored: every picture is taken from the running game after the game has decoded it. No art was made or upscaled by AI. The castles of a siege, the plants and rocks around battlefields and towns, water, fog, smoke and weather are built in code; everything else is the game's own picture.
 
 ## The adventure map (`src/record.cpp`, `src/hd.cpp`)
 - The game's map painter is replaced by one that collects, for a wider piece of the map than the flat view shows, every tile and object with its place.

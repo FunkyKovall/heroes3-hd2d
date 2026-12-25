@@ -1,7 +1,8 @@
 # Heroes III HD-2D
 
 **A modern renderer for _Heroes of Might and Magic III_ with _Horn of the Abyss_: the adventure map, the battles and all twelve towns as
-living 3D scenes, with sunlight, real shadows, moving water, ray tracing and DLSS. The art stays exactly what it always was.**
+living 3D scenes, with sunlight, real shadows, moving water, ray tracing and DLSS. Every creature, hero, town and
+map object is still the picture its artists painted.**
 
 <p align="center">
   <img src="docs/media/hero.webp" alt="Flying over islands, a snowy Tower town, a lava land, a Fortress town lit by fires and a battle on lava" width="820">
@@ -32,8 +33,13 @@ doesn't take donations: the Sponsor button on this page is for this renderer onl
 ## What it does
 
 The game still runs its own engine: the rules, the AI, the maps, your saves. This `ddraw.dll` listens in while the game draws its flat picture,
-and draws the scene again on OpenGL 4.6 in 3D. There is no replacement art and no AI upscaling. Everything is made from what the game
-already has.
+and draws the scene again on OpenGL 4.6 in 3D.
+
+**What is original, what is new?** Creatures, heroes, map objects, town paintings, buildings, spells and the interface are the game's own
+pictures, taken from the running game and smoothed by a shader when they are enlarged. Built in code are the things that had no picture or
+only a flat one: the trees, rocks and cliffs around a battlefield, the castles of a siege, the plants in front of a town, the water, the fog,
+the smoke and the weather, and the fine grain of the ground. No art was made or upscaled by AI. DLSS is optional: it is NVIDIA's neural network working on the
+finished picture, as in any other game.
 
 - 🗺️ **The adventure map in perspective:** hills of trees and rocks with real shadows, lava that glows, camp fires that light their
   surroundings. Zoom with the mouse wheel.
@@ -78,7 +84,7 @@ already has.
 | **Lava** | <img src="docs/media/fx-lava-off.webp" width="360" alt="Lava land, as the game draws it"> | <img src="docs/media/fx-lava-on.webp" width="360" alt="The same land lit by its lava"> |
 
 <sub>The town, battle and siege pairs, the Bulwark clip and the smoke use the standard settings with DLSS. Everything else was filmed in play at
-2560×1440 with tuned light settings and ray tracing; parts of it also have the unofficial DLSS 5 on (see below).</sub>
+2560×1440 with tuned light settings, ray tracing and DLAA. The unofficial DLSS 5 model is off in every picture on this page.</sub>
 
 ---
 

@@ -430,6 +430,7 @@ void test_init()
 	if (cc && at<uint32_t>(cc) == 0x8b55ff8b && at<uint8_t>(cc + 4) == 0xec) (void*&)o_cocreate = hook(cc, t_cocreate, 5);
 	else logf("CoCreateInstance looks different: no test"), TerminateProcess(GetCurrentProcess(), 5);
 	CloseHandle(CreateThread(nullptr, 0, silence, nullptr, 0, nullptr));
+	replace("winmm", "timeGetTime", test_ms);
 	replace("winmm", "waveOutOpen", t_wave);
 	replace("winmm", "waveOutGetNumDevs", t_none);
 	replace("winmm", "midiOutGetNumDevs", t_none);

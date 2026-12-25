@@ -21,6 +21,8 @@ void gfx_start();                          // the game's window is there
 void gfx_dump(const char* path, int what, bool wait = true); // (any thread) saves the next picture: 0 the screen, 1 + the layers under it
 void gfx_record(const char* path, int n, float fps); // (test) a clip, raw; gfx_recording: pictures still to come
 int gfx_recording();
+double test_clock(double real); // (test; record.cpp) while a clip is recorded, time goes on picture by picture, for the game too
+DWORD WINAPI test_ms();
 extern bool g_bare;
 extern int g_out_w, g_out_h;               // the picture's size
 
