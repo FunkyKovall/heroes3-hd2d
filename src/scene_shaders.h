@@ -193,7 +193,7 @@ in vec3 v_col, v_n;
 in float v_z;
 void main()
 {
-	o_color = o_albedo = vec4(v_col, 1.0), o_normal = vec4(v_n, 1.0), o_emit = vec4(0.0), o_depth = vec4(v_z, 1.0, 0.0, 1.0), o_motion = vec4(0.0);
+	o_color = o_albedo = vec4(v_col, 1.0), o_normal = vec4(v_n, 1.0), o_emit = vec4(0.0), o_depth = vec4(v_z, 1.0, 0.0, 1.0), o_more = vec4(0.0, 0.0, 0.0, 1.0), o_motion = vec4(0.0);
 }
 )";
 
@@ -315,6 +315,7 @@ layout(location = 2) out vec4 o_normal;
 layout(location = 3) out vec4 o_emit;
 layout(location = 4) out vec4 o_depth;  // view z, class, relief or the way past itself
 layout(location = 5) out vec4 o_motion;
+layout(location = 6) out vec4 o_more;    // relief + 4 x gloss, or the way past itself
 )";
 
 static const char* GROUND_FS = R"(
@@ -383,7 +384,7 @@ void main()
 	o_color = o_albedo = vec4(c, 1.0);
 	o_normal = vec4(dirView(n), 1.0);
 	o_emit = vec4(e, 0.0);
-	o_depth = vec4(toView(v_w).z, 1.0, relief + 4.0 * floor(gloss * 63.0), 1.0);
+	o_depth = vec4(toView(v_w).z, 1.0, 0.0, 1.0), o_more = vec4(relief + 4.0 * floor(gloss * 63.0), 0.0, 0.0, 1.0);
 	o_motion = vec4(0.0);
 }
 )";
@@ -452,7 +453,7 @@ void main()
 	o_albedo = vec4(foam, clamp(crest + dot(slope, slope) * 2.0, 0.0, 1.0) * (1.0 - mud), sqrt(clamp(var * rip * rip / 0.25, 0.0, 1.0)), step(0.5, edge));
 	o_normal = vec4(dirView(nw), step(0.5, edge));
 	o_emit = vec4(0.0);
-	o_depth = vec4(v.z, 4.0, 0.0, step(0.5, edge));
+	o_depth = vec4(v.z, 4.0, 0.0, step(0.5, edge)), o_more = vec4(0.0, 0.0, 0.0, step(0.5, edge));
 	o_motion = vec4(0.0);
 }
 )";
@@ -570,7 +571,7 @@ void main()
 		float r = dot(v_q, v_q);
 		if (r >= 1.0 || (v_fx & 64) != 0) discard;
 		o_color = o_albedo = vec4(0.0, 0.0, 0.0, (1.0 - r) * (1.0 - r) * u_cardp.z);
-		o_normal = o_emit = o_depth = o_motion = vec4(0.0);
+		o_normal = o_emit = o_depth = o_more = o_motion = vec4(0.0);
 		return;
 	}
 	vec2 t = clamp(v_uv, v_rect.xy - 0.5, v_rect.xy + v_rect.zw + 0.5);
@@ -586,13 +587,13 @@ void main()
 		vec3 q = c.rgb / max(c.a, 1e-3);
 		float hi = max(q.r, max(q.g, q.b)), lo = min(q.r, min(q.g, q.b)), glow = smoothstep(0.6, 0.85, hi) * smoothstep(0.25, 0.5, hi - lo) * u_cardp.w;
 		o_color = vec4(q * (1.0 + 4.0 * ((v_fx & 2) != 0 ? glow : (v_fx & 32) != 0 ? glow * u_cardp.x : 0.0)), a); // (over 1: it shines)
-		o_albedo = o_normal = o_emit = o_depth = o_motion = vec4(0.0);
+		o_albedo = o_normal = o_emit = o_depth = o_more = o_motion = vec4(0.0);
 		return;
 	}
 	if (u_mode == 5) {
 		if (c.a < 0.5 || (v_fx & 64) != 0 || v_lift > 1.5) discard;
 		vec3 q = c.rgb / max(c.a, 1e-3);
-		o_color = o_albedo = vec4(q, 0.55), o_emit = vec4(q * 0.12, 0.55), o_normal = o_depth = o_motion = vec4(0.0);
+		o_color = o_albedo = vec4(q, 0.55), o_emit = vec4(q * 0.12, 0.55), o_normal = o_depth = o_more = o_motion = vec4(0.0);
 		return;
 	}
 	if ((v_fx & 64) != 0) { // magic, fire, arrows: as see-through as they are painted, and some shine
@@ -601,7 +602,7 @@ void main()
 		float hi = max(q.r, max(q.g, q.b)), lo = min(q.r, min(q.g, q.b));
 		o_color = o_albedo = vec4(q, c.a);
 		o_emit = vec4((v_fx & 2) != 0 ? q * (0.25 + 1.1 * smoothstep(0.45, 0.85, hi)) * u_cardp.w : vec3(0.0), c.a);
-		o_normal = o_depth = o_motion = vec4(0.0);
+		o_normal = o_depth = o_more = o_motion = vec4(0.0);
 		return;
 	}
 	float a = clamp((c.a - 0.5) / clamp(mag * 0.8, 0.12, 1.0) + 0.5, 0.0, 1.0); // outlines: a pixel of softness however far the art is enlarged
@@ -613,7 +614,7 @@ void main()
 			if (near_ < 0.01) discard;
 			vec3 q = mix(v_line.rgb, c.rgb / max(c.a, 1e-3), a);
 			o_color = o_albedo = vec4(q, near_), o_normal = vec4(dirView(v_n), step(0.5, near_)), o_emit = vec4(v_line.rgb * 0.8 * (1.0 - a), near_);
-			o_depth = vec4(v_view.z - 0.5, 3.0, 10.0, step(0.5, near_)), o_motion = vec4(v_motion, 0.0, step(0.5, near_));
+			o_depth = vec4(v_view.z - 0.5, 3.0, 0.0, step(0.5, near_)), o_more = vec4(10.0, 0.0, 0.0, step(0.5, near_)), o_motion = vec4(v_motion, 0.0, step(0.5, near_));
 			return;
 		}
 	}
@@ -643,7 +644,7 @@ void main()
 	o_color = o_albedo = vec4(rgb, a);
 	o_normal = vec4(dirView(n), d);
 	o_emit = vec4(e, a);
-	o_depth = vec4(v_view.z - (flat_ ? 0.0 : 0.5), flat_ ? 1.0 : 3.0, flat_ ? 0.0 : 10.0, d);
+	o_depth = vec4(v_view.z - (flat_ ? 0.0 : 0.5), flat_ ? 1.0 : 3.0, 0.0, d), o_more = vec4(flat_ ? 0.0 : 10.0, 0.0, 0.0, d);
 	o_motion = vec4(v_motion, 0.0, d);
 }
 #endif

@@ -25,7 +25,9 @@ double test_clock(double real); // (test; record.cpp) while a clip is recorded, 
 double test_skip(double s); // (test) so many seconds later; what time it is
 DWORD WINAPI test_ms();
 extern bool g_bare;
-extern int g_out_w, g_out_h;               // the picture's size
+extern int g_out_w, g_out_h, g_out_x, g_out_y; // the picture's size, and its place in the window
+extern int g_game_w, g_game_h;             // the size of the game's own picture
+RECT picture_in(int w, int h);             // (input.cpp) its place in a window of that size
 
 // hd.cpp (renderer's thread)
 void hd_init();

@@ -69,6 +69,7 @@ struct Surf : IDirectDrawSurface7 {
 		else StretchBlt(dc, D.left, D.top, D.right - D.left, D.bottom - D.top, o->dc, S.left, S.top, S.right - S.left, S.bottom - S.top, SRCCOPY);
 		if (primary && o->bpp == 32) {
 			static bool begun;
+			g_game_w = o->w, g_game_h = o->h;
 			if (!begun && g_hwnd) begun = true, config_load(), input_init(record_init()), gfx_start(); // (all mods are in place by now)
 			record_picture((uint32_t*)o->px, o->w, o->h, o->pitch);
 			if (g_test) test_frame((uint32_t*)o->px, o->w, o->h);
@@ -241,5 +242,6 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID)
 	g_test = getenv("H3HD_TEST") != nullptr;
 	logf("h3hd in %s%s", path, g_test ? " (test)" : "");
 	if (g_test) test_init();
+	full_screen_init();
 	return TRUE;
 }

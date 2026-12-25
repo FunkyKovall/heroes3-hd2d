@@ -42,6 +42,17 @@ void* hook_over(uint32_t addr, void* to)
 	return nullptr;
 }
 
+bool import_over(const char* mod, const char* name, void* to)
+{
+	char* b = (char*)GetModuleHandleA(mod);
+	if (!b) return false;
+	const DWORD d = ((IMAGE_NT_HEADERS*)(b + ((IMAGE_DOS_HEADER*)b)->e_lfanew))->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress;
+	for (auto* i = (IMAGE_IMPORT_DESCRIPTOR*)(b + d); d && i->Name; i++)
+		for (DWORD k = 0; const DWORD n = i->OriginalFirstThunk ? ((DWORD*)(b + i->OriginalFirstThunk))[k] : 0; k++)
+			if (!(n >> 31) && !strcmp((char*)((IMAGE_IMPORT_BY_NAME*)(b + n))->Name, name)) return patch((uint32_t)(b + i->FirstThunk + k * 4), &to, 4);
+	return false;
+}
+
 void iat(uint32_t slot, void* to, void** old)
 {
 	if (old) *old = at<void*>(slot);

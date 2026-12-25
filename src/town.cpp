@@ -940,8 +940,8 @@ void main()
 		if (c.a < 0.004) discard;
 		vec3 q = c.rgb / max(c.a, 1e-3);
 		float hi = max(q.r, max(q.g, q.b)), lo = min(q.r, min(q.g, q.b));
-		if (u_how.x > 2.5) { o_color = vec4(q, c.a); o_albedo = o_normal = o_emit = o_depth = o_motion = vec4(0.0); return; }
-		o_color = o_albedo = vec4(q, c.a), o_emit = vec4(q * smoothstep(0.35, 0.8, hi) * smoothstep(0.1, 0.5, hi - lo) * 0.8 * u_look.w, c.a), o_normal = o_depth = o_motion = vec4(0.0);
+		if (u_how.x > 2.5) { o_color = vec4(q, c.a); o_albedo = o_normal = o_emit = o_depth = o_more = o_motion = vec4(0.0); return; }
+		o_color = o_albedo = vec4(q, c.a), o_emit = vec4(q * smoothstep(0.35, 0.8, hi) * smoothstep(0.1, 0.5, hi - lo) * 0.8 * u_look.w, c.a), o_normal = o_depth = o_more = o_motion = vec4(0.0);
 		return;
 	}
 	float a = clamp((c.a - 0.5) / clamp(mag * 0.9, 0.12, 1.0) + 0.5, 0.0, 1.0);
@@ -956,7 +956,7 @@ void main()
 		vec3 q = c.rgb / max(c.a, 1e-3);
 		float hi = max(q.r, max(q.g, q.b)), lo = min(q.r, min(q.g, q.b));
 		o_color = vec4(q * (1.0 + 3.0 * smoothstep(0.6, 0.85, hi) * smoothstep(0.25, 0.5, hi - lo) * u_look.w), b);
-		o_albedo = o_normal = o_emit = o_depth = o_motion = vec4(0.0);
+		o_albedo = o_normal = o_emit = o_depth = o_more = o_motion = vec4(0.0);
 		return;
 	}
 	vec3 rgb = c.rgb / max(c.a, 1e-3), e = vec3(0.0);
@@ -973,7 +973,7 @@ void main()
 			if (near_ < 0.01) discard;
 			vec3 q = mix(u_line.rgb, rgb, a);
 			o_color = o_albedo = vec4(q, near_), o_normal = vec4(dirView(vec3(0.0, 0.7, 0.7)), step(0.5, near_)), o_emit = vec4(u_line.rgb * 0.9 * (1.0 - a), near_);
-			o_depth = vec4(toView(v_w).z, 3.0, 20.0, step(0.5, near_)), o_motion = vec4(0.0, 0.0, 0.0, step(0.5, near_));
+			o_depth = vec4(toView(v_w).z, 3.0, 0.0, step(0.5, near_)), o_more = vec4(20.0, 0.0, 0.0, step(0.5, near_)), o_motion = vec4(0.0, 0.0, 0.0, step(0.5, near_));
 			return;
 		}
 	}
@@ -994,7 +994,7 @@ void main()
 	o_color = o_albedo = vec4(rgb, a);
 	o_normal = vec4(dirView(n), s);
 	o_emit = vec4(e, a);
-	o_depth = vec4(toView(v_w).z, 3.0, 14.0 + 0.5 * k.b * 128.0, s);
+	o_depth = vec4(toView(v_w).z, 3.0, 0.0, s), o_more = vec4(14.0 + 0.5 * k.b * 128.0, 0.0, 0.0, s);
 	o_motion = vec4(0.0, 0.0, 0.0, s);
 }
 #else
@@ -1015,7 +1015,7 @@ void main()
 			float up = max(y, 0.0) / (46.0 + 40.0 * rays);
 			c += mix(vec3(0.05, 0.42, 0.26), vec3(0.16, 0.12, 0.34), smoothstep(0.35, 1.3, up)) * smoothstep(-7.0, 3.0, y) * exp(-2.3 * up) * rays * there * 0.75;
 		}
-		o_color = o_albedo = vec4(c, 1.0), o_normal = vec4(0.0, 0.0, -1.0, 1.0), o_emit = vec4(0.0), o_depth = vec4(toView(v_w).z, 5.0, 0.0, 1.0);
+		o_color = o_albedo = vec4(c, 1.0), o_normal = vec4(0.0, 0.0, -1.0, 1.0), o_emit = vec4(0.0), o_depth = vec4(toView(v_w).z, 5.0, 0.0, 1.0), o_more = vec4(0.0, 0.0, 0.0, 1.0);
 		return;
 	}
 	vec4 k = textureLod(u_deep, t * u_from.zw, 0.0);
@@ -1047,7 +1047,7 @@ void main()
 		if (wet > 0.5) {
 			sort_ = 4.0, n = normalize(vec3(-slope * 0.8, 1.0));
 			o_color = vec4(c, a), o_albedo = vec4(0.0, clamp(dot(slope, slope) * 1.5, 0.0, 1.0), sqrt(clamp(var * u_look.z * u_look.z / 0.25, 0.0, 1.0)), step(0.5, a));
-			o_normal = vec4(dirView(n), step(0.5, a)), o_emit = vec4(0.0), o_depth = vec4(toView(v_w).z, sort_, 0.0, step(0.5, a));
+			o_normal = vec4(dirView(n), step(0.5, a)), o_emit = vec4(0.0), o_depth = vec4(toView(v_w).z, sort_, 0.0, step(0.5, a)), o_more = vec4(0.0, 0.0, 0.0, step(0.5, a));
 			return;
 		}
 	} else if (dot(fl, fl) > 0.0) { // falling water: the painting slides down along itself
@@ -1075,7 +1075,7 @@ void main()
 	o_color = o_albedo = vec4(c, a);
 	o_normal = vec4(dirView(n), s);
 	o_emit = vec4(e, a);
-	o_depth = vec4(toView(v_w).z, sort_ + 0.8 * max(1.0 - a, 0.4 * smoothstep(5.5, 8.0, deep(k.r))), relief, s); // (up to 1.4: fading into the sky, for the light; far hills belong to it)
+	o_depth = vec4(toView(v_w).z, sort_ + 0.8 * max(1.0 - a, 0.4 * smoothstep(5.5, 8.0, deep(k.r))), 0.0, s), o_more = vec4(relief, 0.0, 0.0, s); // (up to 1.4: fading into the sky, for the light; far hills belong to it)
 	o_motion = vec4(0.0, 0.0, 0.0, s);
 }
 #endif

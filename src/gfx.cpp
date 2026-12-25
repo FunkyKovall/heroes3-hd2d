@@ -7,7 +7,7 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb/stb_image_write.h>
 
-int g_out_w = 1920, g_out_h = 1080;
+int g_out_w = 1920, g_out_h = 1080, g_out_x, g_out_y;
 static HDC s_dc;
 static HGLRC s_ctx;
 static GLuint s_vao, s_present, s_ui;
@@ -23,8 +23,8 @@ void Target::resize(int nw, int nh)
 	if (nw == w && nh == h && fbo) return;
 	w = nw, h = nh;
 	if (!fbo) glCreateFramebuffers(1, &fbo);
+	else glDeleteTextures(n, tex), glDeleteTextures(1, &depth), glFinish(); // all of the old ones first, really gone: the game has little room
 	auto make = [&](GLuint& t, GLenum f, GLenum filter, GLenum at) {
-		if (t) glDeleteTextures(1, &t);
 		glCreateTextures(GL_TEXTURE_2D, 1, &t);
 		glTextureStorage2D(t, 1, f, w, h);
 		glTextureParameteri(t, GL_TEXTURE_MIN_FILTER, filter), glTextureParameteri(t, GL_TEXTURE_MAG_FILTER, filter);
@@ -240,7 +240,7 @@ static DWORD WINAPI render_thread(void*)
 		hd_prof("new scene");
 		RECT r;
 		if (fixed_w) g_out_w = fixed_w, g_out_h = fixed_h;
-		else if (GetClientRect(g_hwnd, &r) && r.right > 0 && r.bottom > 0) g_out_w = r.right, g_out_h = r.bottom;
+		else if (GetClientRect(g_hwnd, &r) && r.right > 0 && r.bottom > 0) r = picture_in(r.right, r.bottom), g_out_x = r.left, g_out_y = r.top, g_out_w = r.right - r.left, g_out_h = r.bottom - r.top;
 		const int w = g_out_w, h = g_out_h;
 		static double last = now;
 		static float fps;
@@ -283,7 +283,8 @@ static DWORD WINAPI render_thread(void*)
 		static const bool bench = getenv("H3HD_BENCH") != nullptr;
 		if (g_test) { glFinish(); if (!bench) Sleep(4); }
 		else {
-			glBlitNamedFramebuffer(s_final.fbo, 0, 0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+			if (g_out_x || g_out_y) { float black[4] = {}; glClearNamedFramebufferfv(0, GL_COLOR, 0, black); }
+			glBlitNamedFramebuffer(s_final.fbo, 0, 0, 0, w, h, g_out_x, g_out_y, g_out_x + w, g_out_y + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 			SwapBuffers(s_dc);
 		}
 		frames++;

@@ -30,6 +30,8 @@ Sun shadows, ambient occlusion, one bounce of light and water reflections, trace
 ## The mouse (`src/input.cpp`)
 A ray from the cursor finds the thing or the ground it meets. The game is handed the pixel of its own flat view that means the same spot, so walking, fighting and building work as they always did.
 
+**Full screen** (F4, or the tick in HD Mod's launcher) is a window without a frame over the whole monitor. The game's own way changes the display mode, which HD Mod only allows at the monitor's own sizes. So HD Mod is told that the game's size is one of them, and the picture is scaled up instead.
+
 ## The ini file
 
 Press **Ctrl+O** in the game. Closing the menu writes `h3hd.ini` in the game folder, which you can also edit by hand while the game is closed. On the first start DLSS is set to Quality instead of DLAA on 4K monitors.

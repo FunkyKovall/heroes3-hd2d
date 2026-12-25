@@ -710,7 +710,7 @@ void main()
 	}
 	o_color = o_albedo = vec4(c, 1.0), o_emit = vec4(e, 0.0), o_motion = vec4(0.0);
 	o_normal = vec4(v_mat == 6 ? normalize(cross(dFdx(v_view), dFdy(v_view))) : dirView(n), 1.0);
-	o_depth = vec4(v_view.z, 1.0, 4.0 * floor(gloss * 63.0), 1.0);
+	o_depth = vec4(v_view.z, 1.0, 0.0, 1.0), o_more = vec4(4.0 * floor(gloss * 63.0), 0.0, 0.0, 1.0);
 }
 #endif
 )";

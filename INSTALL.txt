@@ -22,6 +22,7 @@ Install
 In the game
   Ctrl+O            settings
   Ctrl+Shift+O      HD off and on, to compare
+  F4                full screen and back, at any resolution
   Mouse wheel       zoom (map and battles)
   Middle button     turns the view in battles; twice puts it back
   F11               screenshot, into the Screenshots folder

@@ -108,6 +108,7 @@ uniform mat4 u_lmat;
 uniform vec4 u_sun;     // xyz view direction toward the sun, w strength
 uniform vec4 u_shadowp; // x strength, y softness (shadow texels), z fade start (view depth), w fade end
 uniform vec4 u_light;   // x ao strength, y point light strength, z frame noise, w debug view
+uniform sampler2D u_more; // relief + 4 x gloss, or the way past itself
 uniform vec4 u_haze;    // x strength, y start depth, z depth scale, w mist
 uniform vec3 u_hazecol;
 uniform float u_dusk;
@@ -143,7 +144,7 @@ float sunShadow(vec3 p, vec3 n, float tag, float z)
 	if (u_smap < 0.5) return 1.0;
 	// normal offset against acne; people (cards facing the camera) step toward the sun past their own card
 	float texel = 1.0 / float(textureSize(u_shadow, 0).x);
-	vec3 q = p + n * (z * 0.0025) + (tag > 1.5 && tag < 3.5 ? u_sun.xyz * texture(u_depth, v_uv).b : vec3(0.0));
+	vec3 q = p + n * (z * 0.0025) + (tag > 1.5 && tag < 3.5 ? u_sun.xyz * texture(u_more, v_uv).r : vec3(0.0));
 	vec4 lc = u_lmat * vec4(q, 1.0);
 	vec3 s = vec3(lc.xy * 0.5 + 0.5, lc.z);
 	if (any(lessThan(s.xy, vec2(0.0))) || any(greaterThan(s.xy, vec2(1.0))) || s.z > 1.0) return 1.0;
@@ -266,7 +267,7 @@ void main()
 	shade *= 1.0 + 0.18 * (clamp(ndl, -1.0, 1.0) - 0.45);
 	// relief (as d2-hd's): bumps turned toward the sun brighter, away darker, flat ground unchanged; a third of it in
 	// the shade, where the sky still lights them
-	float rb = dz.g < 1.5 ? texture(u_depth, v_uv).b : 0.0, gloss = floor((rb + 2.0) / 4.0); // relief + 4 x gloss (render.cpp)
+	float rb = dz.g < 1.5 ? texture(u_more, v_uv).r : 0.0, gloss = floor((rb + 2.0) / 4.0); // relief + 4 x gloss (render.cpp)
 	rb -= 4.0 * gloss, gloss /= 63.0;
 	shade *= clamp(1.0 + 3.0 * rb * mix(0.35, 1.0, lit), 0.25, 2.5);
 	// up to 1 the sun shapes the game's own lighting; past it, it shines harder on what it reaches, by how squarely
@@ -624,7 +625,7 @@ void main()
 static const char* FXG_FS = R"(
 uniform sampler2D u_normal;
 uniform sampler2D u_albedo;
-uniform sampler2D u_depth;
+uniform sampler2D u_depth, u_more;
 layout(location = 0) out vec4 o_geom;
 layout(location = 1) out vec4 o_alb;
 void main()
@@ -633,7 +634,7 @@ void main()
 	ivec2 p = min(ivec2(vec2(v_uv.x, 1.0 - v_uv.y) * vec2(sz)), sz - 1);
 	vec2 dz = texelFetch(u_depth, p, 0).rg;
 	vec3 n = texelFetch(u_normal, p, 0).xyz;
-	vec3 d = texelFetch(u_depth, p, 0).rgb;
+	vec3 d = vec3(dz, texelFetch(u_more, p, 0).r);
 	o_geom = vec4((dot(n, n) > 1e-8 ? normalize(n) : vec3(0.0, 0.0, -1.0)) * (d.g > 1.5 && d.g < 3.5 ? 1.0 + d.b : 1.0), dz.r);
 	o_alb = vec4(texelFetch(u_albedo, p, 0).rgb, dz.g / 9.0);
 }

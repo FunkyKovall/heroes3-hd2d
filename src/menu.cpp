@@ -111,7 +111,7 @@ void menu_frame(int w, int h, float fps, const World* fight) // (the renderer's 
 	QueryPerformanceCounter(&q), QueryPerformanceFrequency(&hz);
 	io.DeltaTime = std::clamp(float(q.QuadPart - last.QuadPart) / hz.QuadPart, 1e-4f, .2f);
 	last = q;
-	if (!g_test && g_hwnd) GetCursorPos(&s_mouse), ScreenToClient(g_hwnd, &s_mouse); // (the game looks at its messages 16 times a second)
+	if (!g_test && g_hwnd) GetCursorPos(&s_mouse), ScreenToClient(g_hwnd, &s_mouse), s_mouse.x -= g_out_x, s_mouse.y -= g_out_y; // (the game looks at its messages 16 times a second)
 	io.AddMousePosEvent((float)s_mouse.x, (float)s_mouse.y);
 	ImGui_ImplOpenGL3_NewFrame();
 	ImGui::NewFrame();
@@ -120,7 +120,7 @@ void menu_frame(int w, int h, float fps, const World* fight) // (the renderer's 
 	ImGui::SetNextWindowPos(ImVec2(w * .5f, h * .5f), ImGuiCond_Appearing, ImVec2(.5f, .5f));
 	bool open = true;
 	if (ImGui::Begin("Heroes III HD-2D", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize)) {
-		ImGui::TextDisabled("%.0f fps   Ctrl+O or Esc closes   Ctrl+Shift+O: HD on/off", fps);
+		ImGui::TextDisabled("%.0f fps   Ctrl+O or Esc closes   Ctrl+Shift+O: HD on/off   F4: full screen", fps);
 		ImGui::TextDisabled("%s", rt_status());
 		ImGui::PushItemWidth(320 * s_ui);
 		if (ImGui::BeginTabBar("tabs")) {

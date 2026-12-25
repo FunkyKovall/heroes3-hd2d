@@ -173,6 +173,7 @@ void camera_ray(const Camera& c, float u, float v, float e[3], float d[3]); // f
 bool camera_pick(const Camera& c, const Land& l, float u, float v, float& x, float& y); // the ground under a point of the view (0..1)
 
 // input.cpp
+void full_screen_init();
 void input_init(bool known);
 bool window_message(UINT m, WPARAM w, LPARAM l); // ours
 

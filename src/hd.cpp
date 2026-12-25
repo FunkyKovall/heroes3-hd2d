@@ -720,7 +720,8 @@ GLuint hd_render(const World& a, const World& b, float t, int ow, int oh, double
 
 	prof("shadow map");
 	// ---- the scene
-	target(t_scene, sw, sh, { GL_RGBA8, GL_RGBA8, GL_RGBA16F, GL_RGBA16F, GL_RGBA32F, GL_RG16F }, GL_DEPTH_COMPONENT32F);
+	if (t_scene.w != sw || t_scene.h != sh) glDeleteFramebuffers(1, &s_nodepth_fbo), glCreateFramebuffers(1, &s_nodepth_fbo); // (it would keep the old textures alive)
+	target(t_scene, sw, sh, { GL_RGBA8, GL_RGBA8, GL_RGBA16F, GL_RGBA16F, GL_RG32F, GL_RG16F, GL_R32F }, GL_DEPTH_COMPONENT32F); // (none of 16 bytes: at 4K the game often has no 127 MB left in one piece)
 	bind_target(t_scene);
 	clear_target(t_scene, 0);
 	float zero = 0;
@@ -890,7 +891,7 @@ GLuint hd_render(const World& a, const World& b, float t, int ow, int oh, double
 		target(t_fx, fw, fh, { GL_RGBA32F, GL_RGBA8 });
 		bind_target(t_fx);
 		set_common(p_fxg, sw, sh, fw, fh);
-		tex(p_fxg, 0, "u_normal", normal), tex(p_fxg, 1, "u_albedo", t_scene.tex[1]), tex(p_fxg, 2, "u_depth", depth);
+		tex(p_fxg, 0, "u_normal", normal), tex(p_fxg, 1, "u_albedo", t_scene.tex[1]), tex(p_fxg, 2, "u_depth", depth), tex(p_fxg, 3, "u_more", t_scene.tex[6]);
 		fs_pass();
 		H3rtTrace tr = {};
 		tr.proj[0] = sw / 2.f - .5f, tr.proj[1] = sh / 2.f - .5f, tr.proj[2] = tr.proj[3] = s_eye.f;
@@ -982,7 +983,7 @@ GLuint hd_render(const World& a, const World& b, float t, int ow, int oh, double
 	glUniform4f(L(p_light, "u_sky0"), sk0.x, sk0.y, sk0.z, town ? 2.f : fight ? 1.f : 0.f), glUniform4f(L(p_light, "u_sky1"), sk1.x, sk1.y, sk1.z, under ? 1.f : 0.f);
 	glUniform4f(L(p_light, "u_sunw"), sunw.x, sunw.y, sunw.z, power);
 	glUniform4f(L(p_light, "u_haze"), town ? .16f * h.haze : fight ? .9f : under ? 0.f : h.haze, s_cam.dist * (town ? 1.3f : fight ? 1.25f : 1.05f), 1.f / (town ? 6000.f : fight ? 1500.f : 2200.f), !fight ? 0.f : b.map->special == 4 ? 1.f : b.map->special == 9 ? .8f : b.map->special == 2 ? .4f : b.map->ground == T_SWAMP ? .45f : 0.f);
-	glUniform4f(L(p_light, "u_water"), 1, under ? .3f : 1.f, 1, wet.empty() && !town ? 0.f : h.mirror), tex(p_light, 13, "u_mirror", t_mirror.tex[0]);
+	glUniform4f(L(p_light, "u_water"), 1, under ? .3f : 1.f, 1, wet.empty() && !town ? 0.f : h.mirror), tex(p_light, 13, "u_mirror", t_mirror.tex[0]), tex(p_light, 14, "u_more", t_scene.tex[6]);
 	const V3 up = dir_view({ 0, 0, 1 });
 	glUniform3f(L(p_light, "u_up"), up.x, up.y, up.z);
 	glUniform3f(L(p_light, "u_skyh"), skyh.x, skyh.y, skyh.z), glUniform3f(L(p_light, "u_skyz"), skyz.x, skyz.y, skyz.z), glUniform3f(L(p_light, "u_tint"), .10f, .34f, .42f);

@@ -121,6 +121,7 @@ are not touched.
 |---|---|
 | **Ctrl+O** | Settings (Esc or Ctrl+O closes them) |
 | **Ctrl+Shift+O** | HD off and on, to compare with the original picture |
+| **F4** | Full screen and back, at any resolution. The picture is scaled up to the monitor; other proportions get black bars |
 | **Mouse wheel** | Zoom, on the map and in battles |
 | **Middle mouse button** | Turns the view in battles; twice puts it back |
 | **F11** | Screenshot into the game's `Screenshots` folder |

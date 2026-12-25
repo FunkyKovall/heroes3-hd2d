@@ -33,7 +33,8 @@ static POINT window_mouse() // s_mouse is in the game's pixels, the window may b
 {
 	RECT r;
 	GetClientRect(g_hwnd, &r);
-	return { (s_mouse.x * 2 + 1) * r.right / (s_fw * 2), (s_mouse.y * 2 + 1) * r.bottom / (s_fh * 2) };
+	r = picture_in(r.right, r.bottom);
+	return { r.left + (s_mouse.x * 2 + 1) * (r.right - r.left) / (s_fw * 2), r.top + (s_mouse.y * 2 + 1) * (r.bottom - r.top) / (s_fh * 2) };
 }
 static void post(UINT m, WPARAM w) { const POINT p = window_mouse(); PostMessageA(g_hwnd, m, w, MAKELPARAM(p.x, p.y)); }
 // trace N: the next N calls of the game's drawing functions in the log, with who called and what
@@ -170,6 +171,16 @@ static std::string command(char* line)
 		sprintf(out, "tile %d,%d", ((int16_t)(*(uint16_t*)(v + 0xe4) << 6) >> 6) + *(int*)(v + 0xec), ((int16_t)(*(uint16_t*)(v + 0xe6) << 6) >> 6) + *(int*)(v + 0xf0));
 		return out;
 	}
+	if (o == "mem") { // the game's address space, MB: free, the largest piece
+		MEMORYSTATUSEX g = { sizeof g };
+		MEMORY_BASIC_INFORMATION b;
+		size_t most = 0;
+		for (char* q = nullptr; VirtualQuery(q, &b, sizeof b) && q + b.RegionSize > q; q += b.RegionSize) if (b.State == MEM_FREE) most = std::max(most, (size_t)b.RegionSize);
+		GlobalMemoryStatusEx(&g);
+		sprintf(out, "of %u: %u free, %u in one piece", (unsigned)(g.ullTotalVirtual >> 20), (unsigned)(g.ullAvailVirtual >> 20), (unsigned)(most >> 20));
+		return out;
+	}
+	if (o == "poll") { int x = -1, y = -1; const auto was = SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(g_hwnd)); ((void(__thiscall*)(void*, int*, int*))0x50d700)(at<void*>(0x6992b0), &x, &y); SetThreadDpiAwarenessContext(was); sprintf(out, "%d %d", x, y); return out; } // the mouse as the game asks Windows for it
 	if (o == "spot") { // where a tile is on screen, in the game's pixels
 		const auto w = scene_latest();
 		if (!w) return "no map";
@@ -203,7 +214,7 @@ static std::string command(char* line)
 	if (o == "win") {
 		RECT r, k;
 		GetWindowRect(g_hwnd, &r), GetClientRect(g_hwnd, &k);
-		sprintf_s(out, "%p at %ld,%ld client %ldx%ld", g_hwnd, r.left, r.top, k.right, k.bottom);
+		sprintf_s(out, "%p at %ld,%ld to %ld,%ld client %ldx%ld picture %d,%d %dx%d style %lx menu %d full %d", g_hwnd, r.left, r.top, r.right, r.bottom, k.right, k.bottom, g_out_x, g_out_y, g_out_w, g_out_h, GetWindowLongA(g_hwnd, GWL_STYLE), GetMenu(g_hwnd) != nullptr, at<int>(0x698808));
 		return out;
 	}
 	if (o == "mods") {
