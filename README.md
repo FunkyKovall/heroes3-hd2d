@@ -112,7 +112,7 @@ are not touched.
 | | |
 |---|---|
 | **Game** | Heroes III Complete (or Shadow of Death) with Horn of the Abyss and HD Mod. Made and tested with HotA 1.8.1. If a HotA update changes the parts of the game it depends on, it keeps out of the way and you see the game's own picture until there is a new version here. Ubisoft's _HD Edition_ on Steam doesn't work, because it can't run HotA. |
-| **GPU** | OpenGL 4.6. Ray tracing needs DirectX Raytracing 1.1 (NVIDIA RTX 20 series or later, AMD RX 6000 or later, Intel Arc). DLSS needs an NVIDIA RTX GPU. Developed on an RTX 4080 SUPER; **other cards are untested**, so please report how it goes. |
+| **GPU** | OpenGL 4.6. Ray tracing needs DirectX Raytracing 1.1 (NVIDIA RTX 20 series or later, AMD RX 6000 or later). DLSS needs an NVIDIA RTX GPU. On Intel graphics ray tracing stays off, because the Intel driver tested refuses the pictures shared with the ray tracer. Developed on an RTX 4080 SUPER; **other graphics cards are untested**, so please report how it goes. |
 | **OS** | Windows 10 or 11, 64-bit. |
 
 ## Controls
@@ -150,7 +150,7 @@ Everything is in the menu (**Ctrl+O**) and applies at once.
 Don't like one of them in 3D? *Battles in 3D* and *Towns in 3D* turn off separately. Every key of `h3hd.ini` and its default is listed in
 [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md#the-ini-file).
 
-**Performance:** an RTX 4080 SUPER ran the map at about 115 frames a second at 2560×1440 with ray tracing on. If it is slow, turn off *Ray tracing*
+**Performance:** an RTX 4080 SUPER ran the map at about 115 frames a second at 2560×1440 with ray tracing on. Integrated graphics are slow: an Intel UHD 750 managed about 10 with a 1757×1058 picture and 21 with 1172×705. If it is slow, turn off *Ray tracing*
 first, then lower *3D resolution* or pick a faster DLSS mode.
 
 <details>

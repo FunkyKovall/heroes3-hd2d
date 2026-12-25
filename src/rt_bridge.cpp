@@ -118,11 +118,16 @@ static bool import_images()
 	s_img.fw = std::max<int>(s_sh->req_fx_w, 8), s_img.fh = std::max<int>(s_sh->req_fx_h, 8);
 	glCreateMemoryObjectsEXT(H3RT_IMAGES, s_img.mem);
 	const GLenum out_fmt[OUTPUTS] = { GL_RGBA8, GL_RGBA8, GL_RGBA16F, GL_RGBA16F };
+	for (int i = 0; i < 16 && glGetError(); i++); // (older errors aren't ours)
+	GLenum refused = 0;
 	for (int i = 0; i < H3RT_IMAGES; i++) {
 		const HANDLE nt = (HANDLE)(uintptr_t)s_sh->handle[i];
 		GLint dedicated = GL_TRUE;
 		glMemoryObjectParameterivEXT(s_img.mem[i], GL_DEDICATED_MEMORY_OBJECT_EXT, &dedicated);
 		glImportMemoryWin32HandleEXT(s_img.mem[i], s_sh->image_bytes[i], GL_HANDLE_TYPE_D3D12_RESOURCE_EXT, nt);
+		// Intel's OpenGL takes no D3D12 images (GL_INVALID_ENUM). The object is empty then, and some of its versions
+		// crash when it is used: hands off.
+		if ((refused = glGetError())) { logf("h3rt: image %d refused (gl error %x)", i, refused); break; }
 		int w, h;
 		size_of(i, w, h);
 		if (i < H3RT_INPUTS) { // (bind-then-allocate, as D2GL's bridge does it)
@@ -143,10 +148,12 @@ static bool import_images()
 		}
 		if (GLenum e = glGetError()) logf("h3rt: import of image %d failed (gl error %x)", i, e);
 	}
-	glCreateTextures(GL_TEXTURE_2D, 1, &s_img.flip);
-	glTextureStorage2D(s_img.flip, 1, GL_RGBA8, s_img.w, s_img.h);
-	glGenSemaphoresEXT(1, &s_img.sem);
-	glImportSemaphoreWin32HandleEXT(s_img.sem, GL_HANDLE_TYPE_D3D12_FENCE_EXT, (HANDLE)(uintptr_t)s_sh->handle[H3RT_IMAGES]);
+	if (!refused) {
+		glCreateTextures(GL_TEXTURE_2D, 1, &s_img.flip);
+		glTextureStorage2D(s_img.flip, 1, GL_RGBA8, s_img.w, s_img.h);
+		glGenSemaphoresEXT(1, &s_img.sem);
+		glImportSemaphoreWin32HandleEXT(s_img.sem, GL_HANDLE_TYPE_D3D12_FENCE_EXT, (HANDLE)(uintptr_t)s_sh->handle[H3RT_IMAGES]);
+	}
 	// Importing doesn't take the handles over, but NVIDIA's threaded optimisation may run the imports later on its own
 	// thread: closing them right away made it import whatever the handle values meant by then, and the first write
 	// into an input faulted the GPU (context lost). Done importing, then close.
@@ -157,13 +164,13 @@ static bool import_images()
 		glNamedFramebufferTexture(id, GL_COLOR_ATTACHMENT0, tex, 0);
 		return glCheckNamedFramebufferStatus(id, GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
 	};
-	bool ok = fbo(s_img.flip_fbo, s_img.flip) & fbo(s_img.out_fbo, s_img.tex[0]);
-	const GLenum err = glGetError();
-	s_img.gen = gen;
+	bool ok = !refused && fbo(s_img.flip_fbo, s_img.flip) & fbo(s_img.out_fbo, s_img.tex[0]);
+	const GLenum err = refused ? refused : glGetError();
+	if (!refused) s_img.gen = gen; // (else drop_images only forgets them)
 	if (!ok || err != GL_NO_ERROR) {
 		logf("h3rt: import failed (fbo %d, gl error %x)", ok, err);
 		static int retries = 0;
-		if (++retries > 3) {
+		if (refused == GL_INVALID_ENUM || ++retries > 3) {
 			die("Unavailable: OpenGL could not import the helper's images");
 			return false;
 		}
@@ -190,6 +197,10 @@ bool rt_ready(int w, int h, int ow, int oh, int fw, int fh)
 		return false;
 	}
 	if (s_sh->ready_gen != s_sh->req_gen) return false;
+	if (!(s_sh->status & (H3RT_OK_DLSS | H3RT_OK_RT))) {
+		die("Off: this graphics card has neither DirectX ray tracing nor DLSS");
+		return false;
+	}
 	return s_img.gen == s_sh->ready_gen || import_images();
 }
 
