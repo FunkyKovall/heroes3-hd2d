@@ -1,0 +1,11 @@
+; the three files as a cabinet: build\files.cab
+.Set DiskDirectoryTemplate=..\build
+.Set CabinetNameTemplate=files.cab
+.Set MaxDiskSize=0
+.Set CompressionType=LZX
+.Set CompressionMemory=21
+.Set RptFileName=nul
+.Set InfFileName=nul
+..\build\ddraw.dll
+..\helper\bin\h3rt.exe
+..\helper\bin\h3rt_nvngx.dll_forwarder.dll

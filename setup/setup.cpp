@@ -1,16 +1,16 @@
 // The installer: one file that finds the game, puts Heroes III HD-2D into it, updates it and takes it out again.
 //   setup.exe                                  asks what to do
 //   setup.exe --install "folder" [--dlss] [--quiet]     setup.exe --remove "folder" [--quiet]
-// What it does to the game: three files (they are inside this one), one number in HD Mod's hota.ini; DLSS on request, from NVIDIA.
+// What it does to the game: three files (they are inside this one, in a cabinet), one number in HD Mod's hota.ini; DLSS on request, from NVIDIA.
 #define NOMINMAX
 #include <windows.h>
 #include <bcrypt.h>
 #include <commctrl.h>
 #include <shellapi.h>
+#include <setupapi.h>
 #include <shlobj.h>
 #include <shlwapi.h>
-#include <tlhelp32.h>
-#include <urlmon.h>
+#include <winhttp.h>
 #include <cstdio>
 #include <functional>
 #include <string>
@@ -130,20 +130,14 @@ static bool rtx()
 	for (DWORD i = 0; EnumDisplayDevicesW(nullptr, i, &d, 0); i++) if (StrStrIW(d.DeviceString, L"NVIDIA") && StrStrIW(d.DeviceString, L"RTX")) return true;
 	return false;
 }
-static bool running(const S& d)
+static bool running(const S& d) // Windows lets nobody write to a program that is running
 {
-	bool o = false;
-	HANDLE h = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-	PROCESSENTRY32W e = { sizeof e };
-	for (BOOL k = Process32FirstW(h, &e); k; k = Process32NextW(h, &e)) if (!_wcsicmp(e.szExeFile, GAME) || !_wcsicmp(e.szExeFile, L"h3hota.exe") || !_wcsicmp(e.szExeFile, L"h3rt.exe") || !_wcsicmp(e.szExeFile, L"HD_Launcher.exe")) {
-		wchar_t p[MAX_PATH * 4] = L"";
-		DWORD n = MAX_PATH * 4;
-		HANDLE q = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, e.th32ProcessID);
-		if (!q || !QueryFullProcessImageNameW(q, 0, p, &n) || !_wcsnicmp(p, (d + L"\\").c_str(), d.size() + 1)) o = true;
-		if (q) CloseHandle(q);
+	for (const wchar_t* n : { GAME, L"h3hota.exe", L"h3rt.exe", L"HD_Launcher.exe" }) {
+		HANDLE h = CreateFileW((d + L"\\" + n).c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+		if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+		else if (GetLastError() == ERROR_SHARING_VIOLATION) return true;
 	}
-	CloseHandle(h);
-	return o;
+	return false;
 }
 
 // ---------------------------------------------------------------- the work: "" or what went wrong
@@ -195,33 +189,52 @@ static std::string sha(const std::string& d)
 	return o;
 }
 static volatile LONG s_stop, s_part = -1; // cancelled; how much of the download, 0 .. 100
-struct Watch : IBindStatusCallback {
-	STDMETHODIMP QueryInterface(REFIID r, void** o) override { if (r == IID_IUnknown || r == IID_IBindStatusCallback) { *o = this; return S_OK; } *o = nullptr; return E_NOINTERFACE; }
-	STDMETHODIMP_(ULONG) AddRef() override { return 1; }
-	STDMETHODIMP_(ULONG) Release() override { return 1; }
-	STDMETHODIMP OnStartBinding(DWORD, IBinding*) override { return S_OK; }
-	STDMETHODIMP GetPriority(LONG*) override { return E_NOTIMPL; }
-	STDMETHODIMP OnLowResource(DWORD) override { return S_OK; }
-	STDMETHODIMP OnProgress(ULONG a, ULONG b, ULONG, LPCWSTR) override { if (b) s_part = (LONG)(100. * a / b); return s_stop ? E_ABORT : S_OK; }
-	STDMETHODIMP OnStopBinding(HRESULT, LPCWSTR) override { return S_OK; }
-	STDMETHODIMP GetBindInfo(DWORD*, BINDINFO*) override { return E_NOTIMPL; }
-	STDMETHODIMP OnDataAvailable(DWORD, DWORD, FORMATETC*, STGMEDIUM*) override { return S_OK; }
-	STDMETHODIMP OnObjectAvailable(REFIID, IUnknown*) override { return S_OK; }
-};
+static bool fetch(const S& url, std::string& o) // all of it, or false
+{
+	wchar_t host[256], path[2048];
+	URL_COMPONENTS u = { sizeof u };
+	u.lpszHostName = host, u.dwHostNameLength = 256, u.lpszUrlPath = path, u.dwUrlPathLength = 2048;
+	if (!WinHttpCrackUrl(url.c_str(), 0, 0, &u)) return false;
+	HINTERNET s = WinHttpOpen(NAME, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0), c = s ? WinHttpConnect(s, host, u.nPort, 0) : nullptr;
+	HINTERNET r = c ? WinHttpOpenRequest(c, nullptr, path, nullptr, nullptr, nullptr, u.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0) : nullptr;
+	DWORD code = 0, all = 0, k = 0, n = sizeof code;
+	bool ok = r && WinHttpSendRequest(r, nullptr, 0, nullptr, 0, 0, 0) && WinHttpReceiveResponse(r, nullptr) && WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &code, &n, nullptr) && code == 200;
+	if (ok) WinHttpQueryHeaders(r, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &all, &(n = sizeof all), nullptr);
+	std::vector<char> b(1 << 16);
+	while (ok && (ok = !s_stop && WinHttpReadData(r, b.data(), (DWORD)b.size(), &k)) && k) {
+		o.append(b.data(), k);
+		if (all) s_part = (LONG)(100. * o.size() / all);
+	}
+	for (HINTERNET h : { r, c, s }) if (h) WinHttpCloseHandle(h);
+	return ok && (!all || o.size() == all);
+}
 static S get_dlss(const S& d, const S& url)
 {
-	const S to = d + L"\\" + DLSS, t = to + L".new";
+	const S to = d + L"\\" + DLSS;
 	std::string x;
 	if (there(to)) return L""; // whoever put one there chose it
-	Watch w;
-	CoInitialize(nullptr);
-	const HRESULT r = URLDownloadToFileW(nullptr, url.c_str(), t.c_str(), 0, &w);
-	S e;
-	if (FAILED(r)) e = s_stop ? L"DLSS was not downloaded." : L"DLSS could not be downloaded from NVIDIA's GitHub page. Everything else is in place; run this again later to add it.";
-	else if (!read(t, x) || sha(x) != DLSS_SHA) e = L"The DLSS file that arrived is not the expected one, so it was thrown away. Everything else is in place.";
-	else if (!MoveFileExW(t.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING)) e = L"DLSS could not be saved: " + why();
-	DeleteFileW(t.c_str());
-	CoUninitialize();
+	if (!fetch(url, x)) return s_stop ? L"DLSS was not downloaded." : L"DLSS could not be downloaded from NVIDIA's GitHub page. Everything else is in place; run this again later to add it.";
+	if (sha(x) != DLSS_SHA) return L"The DLSS file that arrived is not the expected one, so it was thrown away. Everything else is in place.";
+	return write(to, x.data(), x.size()) ? S() : L"DLSS could not be saved: " + why();
+}
+static UINT CALLBACK each_file(void* d, UINT m, UINT_PTR a, UINT_PTR)
+{
+	if (m != SPFILENOTIFY_FILEINCABINET) return NO_ERROR;
+	auto* f = (FILE_IN_CABINET_INFO_W*)a;
+	swprintf_s(f->FullTargetName, L"%s\\%s.new", (const wchar_t*)d, f->NameInCabinet);
+	return FILEOP_DOIT;
+}
+static S unpack(const S& d) // the three files, from the cabinet in this one
+{
+	const S cab = d + L"\\h3hd.cab";
+	HRSRC r = FindResourceW(nullptr, MAKEINTRESOURCEW(1), RT_RCDATA);
+	S e = !r ? L"This installer is damaged: download it again." : !write(cab, LockResource(LoadResource(nullptr, r)), SizeofResource(nullptr, r)) || !SetupIterateCabinetW(cab.c_str(), 0, each_file, (void*)d.c_str()) ? L"The files could not be unpacked: " + why() : S();
+	for (const wchar_t* n : OURS) {
+		const S to = d + L"\\" + n, t = to + L".new";
+		if (e.empty() && !MoveFileExW(t.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING)) e = S(n) + L" could not be written: " + why();
+		DeleteFileW(t.c_str());
+	}
+	DeleteFileW(cab.c_str());
 	return e;
 }
 static S install(const S& d)
@@ -234,11 +247,7 @@ static S install(const S& d)
 	if (!mode_at(t, a, b)) return L"This HD Mod is too old. Start HD_Launcher.exe, let it update itself, then run this again.";
 	if (there(dd) && !is_in(d) && !MoveFileExW(dd.c_str(), (dd + KEPT).c_str(), MOVEFILE_REPLACE_EXISTING)) return L"The ddraw.dll of another program could not be put aside: " + why();
 	if (!there(ini + KEPT) && !CopyFileW(ini.c_str(), (ini + KEPT).c_str(), TRUE)) return L"HD Mod's settings could not be backed up: " + why();
-	for (int i = 0; i < 3; i++) {
-		HRSRC r = FindResourceW(nullptr, MAKEINTRESOURCEW(i + 1), RT_RCDATA);
-		if (!r) return L"This installer is damaged: download it again.";
-		if (!write(d + L"\\" + OURS[i], LockResource(LoadResource(nullptr, r)), SizeofResource(nullptr, r))) return S(OURS[i]) + L" could not be written: " + why();
-	}
+	if (const S e = unpack(d); !e.empty()) return e;
 	t.replace(a, b - a, " = 4");
 	if (!write(ini, t.data(), t.size())) return L"HD Mod's settings could not be written: " + why();
 	return L"";

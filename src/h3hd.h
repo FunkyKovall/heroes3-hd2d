@@ -26,6 +26,6 @@ void* hook_over(uint32_t addr, void* to);       // the same, also over another m
 void iat(uint32_t slot, void* to, void** old);  // an import of the game's
 bool import_over(const char* mod, const char* name, void* to); // an import by name, of a module (null: the game)
 
-// test.cpp
-void test_init();
-void test_frame(const uint32_t* px, int w, int h); // a picture is on the screen
+// test.cpp: only in build\test\ddraw.dll, never in the one players get
+struct Tests { void (*init)(); void (*frame)(const uint32_t* px, int w, int h); }; // frame: a picture is on the screen
+extern const Tests* g_tests; // null: this is the players'

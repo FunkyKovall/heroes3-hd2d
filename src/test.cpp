@@ -15,7 +15,7 @@ static bool s_down[256];
 static int s_fw = 1, s_fh = 1;        // the game's resolution
 static POINT s_mouse = { 400, 300 };
 
-void test_frame(const uint32_t* px, int w, int h)
+static void test_frame(const uint32_t* px, int w, int h)
 {
 	InterlockedIncrement(&s_frames);
 	s_fw = w, s_fh = h;
@@ -419,7 +419,7 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS* e)
 }
 static LPTOP_LEVEL_EXCEPTION_FILTER WINAPI t_filter(LPTOP_LEVEL_EXCEPTION_FILTER) { return nullptr; }
 
-void test_init()
+static void test_init()
 {
 	s_main = GetCurrentThreadId();
 	s_shot_done = CreateEventA(nullptr, FALSE, FALSE, nullptr);
@@ -455,3 +455,5 @@ void test_init()
 	replace("advapi32", "RegSetValueExA", t_regset);
 	CloseHandle(CreateThread(nullptr, 0, pipe_thread, nullptr, 0, nullptr));
 }
+static const Tests s_tests = { test_init, test_frame };
+static const bool s_here = (g_tests = &s_tests) != nullptr;

@@ -1,7 +1,7 @@
 # Building
 
 Visual Studio 2022.
-- `build.bat` builds `build\ddraw.dll` (32-bit).
+- `build.bat` builds `build\ddraw.dll` (32-bit), and `build\test\ddraw.dll`: the same with the test tool in it.
 - `helper\build.bat` builds the 64-bit helper `h3rt.exe`. It needs the NVIDIA DLSS SDK in `DLSS_SDK` and uses dxc from the Windows SDK.
 - `package.bat` then builds the installer with those files in it, `dist\heroes3-hd2d-setup.exe`, and the zip for installing by hand. It never packs an NVIDIA DLL.
 
@@ -13,11 +13,11 @@ The installer also works from scripts: `heroes3-hd2d-setup.exe --install "game f
 
 `python tools\setup_test.py` tries the installer on made-up game folders, without a window.
 
-With `H3HD_TEST=<name>` set, the game runs on a desktop of its own that nobody sees, without sound or network, and it never touches the real mouse or keyboard. It takes commands on the pipe `\\.\pipe\h3hd_<name>`, one line each, one line back. Without the variable the pipe doesn't exist.
+The test tool, `src\test.cpp`, is only in `build\test\ddraw.dll`, never in what players download. With that one in place and `H3HD_TEST=<name>` set, the game runs on a desktop of its own that nobody sees, without sound or network, and it never touches the real mouse or keyboard. It takes commands on the pipe `\\.\pipe\h3hd_<name>`, one line each, one line back. Without the variable the pipe doesn't exist.
 
 Put a copy of your game into `run\` (`run\`, `work\` and `build\` are ignored by git) and set the mode in its `hota.ini` as in [INSTALL.txt](../INSTALL.txt). Then, with Python 3, Pillow, numpy and OpenCV:
 
-- `python tools\game.py [MAP=name] -- "check; hd NAME"` starts the newest build, begins the first map (or the one named) and runs commands: `check` (self-tests), `hd NAME` (what the player sees, to `work\NAME.png`), `shot NAME` (the game's own picture), `click`, `move`, `key`, `wheel`, `set KEY VALUE` (any ini key), `battle ..`, `reveal`, `stats`, `rec FILE FRAMES FPS`, `u32 ADDR`, `poke ADDR VALUE`. All of them are in `src\test.cpp`.
+- `python tools\game.py [MAP=name] -- "check; hd NAME"` starts the newest test build, begins the first map (or the one named) and runs commands: `check` (self-tests), `hd NAME` (what the player sees, to `work\NAME.png`), `shot NAME` (the game's own picture), `click`, `move`, `key`, `wheel`, `set KEY VALUE` (any ini key), `battle ..`, `reveal`, `stats`, `rec FILE FRAMES FPS`, `u32 ADDR`, `poke ADDR VALUE`. All of them are in `src\test.cpp`.
 - `python tools\h3.py "command; command"` sends more to the running game, `python tools\h3.py stop` ends it.
 - `play.py` checks the mouse on the map and walks a hero, `fight.py` walks into a battle.
 - `H3HD_STRANGER=1` pretends that the game isn't a known one: it has to keep its own picture.

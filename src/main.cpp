@@ -72,7 +72,7 @@ struct Surf : IDirectDrawSurface7 {
 			g_game_w = o->w, g_game_h = o->h;
 			if (!begun && g_hwnd) begun = true, config_load(), input_init(record_init()), gfx_start(); // (all mods are in place by now)
 			record_picture((uint32_t*)o->px, o->w, o->h, o->pitch);
-			if (g_test) test_frame((uint32_t*)o->px, o->w, o->h);
+			if (g_test) g_tests->frame((uint32_t*)o->px, o->w, o->h);
 		}
 		return DD_OK;
 	}
@@ -217,6 +217,8 @@ struct DDraw : IDirectDraw7 {
 	STDMETHODIMP EvaluateMode(DWORD, DWORD*) override { return no("EvaluateMode"); }
 } s_dd;
 
+const Tests* g_tests;
+
 extern "C" HRESULT WINAPI DirectDrawCreate(GUID*, LPDIRECTDRAW* out, IUnknown*)
 {
 	HMODULE m = nullptr;
@@ -239,9 +241,9 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID)
 	g_dir.resize(g_dir.find_last_of("\\/") + 1);
 	InitializeCriticalSection(&g_logcs);
 	g_log = fopen((g_dir + "h3hd.log").c_str(), "w");
-	g_test = getenv("H3HD_TEST") != nullptr;
+	g_test = g_tests && getenv("H3HD_TEST");
 	logf("h3hd in %s%s", path, g_test ? " (test)" : "");
-	if (g_test) test_init();
+	if (g_test) g_tests->init();
 	full_screen_init();
 	return TRUE;
 }
