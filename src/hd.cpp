@@ -970,7 +970,7 @@ GLuint hd_render(const World& a, const World& b, float t, int ow, int oh, double
 	glBindSampler(5, s_shadow_sampler);
 	glUniformMatrix4fv(L(p_light, "u_lmat"), 1, GL_FALSE, s_lview);
 	glUniform4f(L(p_light, "u_sun"), sun.x, sun.y, sun.z, power), glUniform3f(L(p_light, "u_sunc"), sunc.x, sunc.y, sunc.z), glUniform3f(L(p_light, "u_ambient"), ambient.x, ambient.y, ambient.z);
-	glUniform4f(L(p_light, "u_shadowp"), s_shadow_ok ? h.shadow_strength * (town ? .72f : 1.f) : 0.f, 1.5f * h.shadow_softness, town ? 2100.f : s_shadow_far * .85f, town ? 3300.f : s_shadow_far); // (a town's hills in the distance have their painted ones)
+	glUniform4f(L(p_light, "u_shadowp"), s_shadow_ok ? h.shadow_strength * (!town ? 1.f : dark_town(town->type) ? .36f : .72f) : 0.f, 1.5f * h.shadow_softness, town ? 2100.f : s_shadow_far * .85f, town ? 3300.f : s_shadow_far); // (a town's hills in the distance have their painted ones)
 	glUniform1f(L(p_light, "u_smap"), s_shadow_ok);
 	tex(p_light, 6, "u_rtsun", traced[0]), tex(p_light, 7, "u_rtgi", traced[1]), tex(p_light, 8, "u_rtrefl", traced[2]), tex(p_light, 9, "u_fog", t_fog), tex(p_light, 10, "u_noise", t_noise);
 	glUniform1f(L(p_light, "u_dusk"), dusk);

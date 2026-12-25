@@ -176,7 +176,7 @@ static std::shared_ptr<TownLand> make_town(int type, const uint32_t* px, int pit
 	C3 low[TOWN_W]; // the painting's lowest rows, wide: the ground below starts in their colour
 	for (int x = 0; x < TOWN_W; x++) { C3 s = {}; int n = 0; for (int k = -60; k <= 60; k += 5) for (int y = TOWN_H - 18; y < TOWN_H; y += 4) { const C3 q = rgb(clean[(size_t)y * TOWN_W + std::clamp(x + k, 0, TOWN_W - 1)]); for (int j = 0; j < 3; j++) s.c[j] += q.c[j]; n++; } for (float& c : s.c) c /= n; low[x] = s; }
 
-	L->paint.resize(M), L->sky.assign(M, 0), L->deep.resize((size_t)M * 4), L->flow.resize((size_t)M * 2);
+	L->paint.resize(M), L->sky.assign(M, 0), L->deep.resize((size_t)M * 4), L->flow.assign((size_t)M * 4, 0);
 	std::vector<float> fill((size_t)M * 4);
 	double up[4] = {}, lw[4] = {}, gr[4] = {};
 	for (int Y = 0; Y < TOWN_MH; Y++) for (int X = 0; X < TOWN_MW; X++) {
@@ -201,7 +201,7 @@ static std::shared_ptr<TownLand> make_town(int type, const uint32_t* px, int pit
 		}
 		L->paint[o] = c;
 		L->deep[o * 4] = (uint16_t)(std::clamp(z * .9f + .05f, 0.f, 1.f) * 65535), L->deep[o * 4 + 1] = (uint16_t)(s * 65535), L->deep[o * 4 + 2] = (uint16_t)(w * 65535), L->deep[o * 4 + 3] = rx == x && ry == y ? lamp[i] * 257 : 0; // (nearer than 1, too)
-		L->flow[o * 2] = ry < TOWN_H ? rx == x ? fx[i] : 255 - std::max<int>(fx[i], 1) : 128, L->flow[o * 2 + 1] = ry < TOWN_H ? fy[i] : 128;
+		L->flow[o * 4] = ry < TOWN_H ? rx == x ? fx[i] : 255 - std::max<int>(fx[i], 1) : 128, L->flow[o * 4 + 1] = ry < TOWN_H ? fy[i] : 128;
 		const C3 q = rgb(clean[i]);
 		const float k = s > .97f ? 1.f : 0.f;
 		const int out_ = rx < 0 ? -rx : rx - TOWN_W + 1; // (the sky doesn't go on mirrored: with clouds from elsewhere)
@@ -212,15 +212,13 @@ static std::shared_ptr<TownLand> make_town(int type, const uint32_t* px, int pit
 		fill[o * 4 + 3] = k1 + k2;
 		if (rx == x && ry == y) { double* t = k > 0 ? y < 60 ? up : lw : s < .5f && y > 200 ? gr : nullptr; if (t) { for (int j = 0; j < 3; j++) t[j] += q.c[j]; t[3]++; } }
 	}
-	{ // edges in one step: a slope between a hill and what's behind it would be seen as one
-		const std::vector<uint16_t> was = L->deep;
-		auto z = [&](int i) { return (int)was[(size_t)i * 4]; };
-		for (int y = 3; y < TOWN_MH - 3; y++) for (int x = 3; x < TOWN_MW - 3; x++) {
-			const int i = y * TOWN_MW + x;
-			if (abs(z(i + 3) - z(i - 3)) < 600 && abs(z(i + 3 * TOWN_MW) - z(i - 3 * TOWN_MW)) < 600 && abs(z(i + 2 + 2 * TOWN_MW) - z(i - 2 - 2 * TOWN_MW)) < 600 && abs(z(i + 2 - 2 * TOWN_MW) - z(i - 2 + 2 * TOWN_MW)) < 600) continue;
-			int lo = 65535, hi = 0;
-			for (int b = -3; b <= 3; b++) for (int a = -3; a <= 3; a++) lo = std::min(lo, z(i + a + b * TOWN_MW)), hi = std::max(hi, z(i + a + b * TOWN_MW));
-			if (hi - lo > 1300) L->deep[(size_t)i * 4] = (uint16_t)(hi - z(i) < z(i) - lo ? hi : lo);
+	{
+		auto z = [&](int i) { return (int)L->deep[(size_t)i * 4]; };
+		// An edge is one step from a pixel to the next. Where the ground goes away steeply it's many alike: that stays in one piece
+		for (int y = 2; y < TOWN_MH - 3; y++) for (int x = 2; x < TOWN_MW - 3; x++) for (int n : { 1, TOWN_MW }) {
+			const int i = y * TOWN_MW + x, step = abs(z(i + n) - z(i));
+			if (step < 600 || (step < 2500 && std::min(abs(z(i) - z(i - n)), abs(z(i + 2 * n) - z(i + n))) > step / 2)) continue;
+			for (int b = std::max(y - 4, 0); b <= std::min(y + 4, TOWN_MH - 1); b++) for (int a = std::max(x - 4, 0); a <= std::min(x + 4, TOWN_MW - 1); a++) L->flow[((size_t)b * TOWN_MW + a) * 4 + 2] = 255;
 		}
 	}
 	// What hides behind a hill's edge, for when the camera moves: the farther side goes on, mirrored, under the nearer one
@@ -233,7 +231,10 @@ static std::shared_ptr<TownLand> make_town(int type, const uint32_t* px, int pit
 		auto sky_ = [&](int i) { return L->deep[(size_t)i * 4 + 1] > 40000; };
 		for (int i = 0; i < M; i++) L->deep2[(size_t)i * 4 + 1] = 65535;
 		const int NEXT[4] = { 1, -1, TOWN_MW, -TOWN_MW };
-		for (int i = TOWN_MW * 3; i < M - TOWN_MW * 3; i++) for (int n : NEXT) if (!sky_(i) && !sky_(i + n) && z(i + n) - z(i) > T) { if (from[i] < 0) from[i] = i + n, todo.push_back(i); far_[i + n] = 1; }
+		for (int i = TOWN_MW * 3; i < M - TOWN_MW * 3; i++) for (int n : NEXT) if (L->flow[(size_t)i * 4 + 2] && !sky_(i) && !sky_(i + n) && z(i + n) - z(i) > T) { if (from[i] < 0) from[i] = i + n, todo.push_back(i); far_[i + n] = 1; }
+		for (int k = 0; k < 5; k++) { const std::vector<uint8_t> was = far_; for (int i = TOWN_MW + 1; i < M - TOWN_MW - 1; i++) if (was[i]) for (int n : NEXT) if (!far_[i + n] && !sky_(i + n) && z(i + n) - z(i) > -T / 2) far_[i + n] = (uint8_t)(k + 2); } // (the farther side's own rim comes first, also where it is an edge before something farther yet)
+		for (int i : todo) if (far_[i]) from[i] = -1;
+		todo.erase(std::remove_if(todo.begin(), todo.end(), [&](int i) { return far_[i] != 0; }), todo.end());
 		size_t at_ = 0;
 		for (int k = 0; k < R + 4; k++) for (const size_t end = todo.size(); at_ < end; at_++) {
 			const int i = todo[at_], f = from[i];
@@ -260,7 +261,7 @@ static std::shared_ptr<TownLand> make_town(int type, const uint32_t* px, int pit
 			if (all > .05f) { for (float& c : s.c) c /= all; L->paint2[i] = pack(s); } else L->paint2[i] = L->paint[from[i]];
 			L->deep2[(size_t)i * 4] = (uint16_t)w[2], L->deep2[(size_t)i * 4 + 2] = L->deep[wet * 4 + 2];
 		}
-		for (int k = 0; k < 11; k++) { const std::vector<uint8_t> was = far_; for (int i = TOWN_MW + 1; i < M - TOWN_MW - 1; i++) if (was[i]) for (int n : NEXT) if (from[i + n] < 0 && !sky_(i + n) && !far_[i + n]) far_[i + n] = (uint8_t)(k + 2); }
+		for (int k = 5; k < 11; k++) { const std::vector<uint8_t> was = far_; for (int i = TOWN_MW + 1; i < M - TOWN_MW - 1; i++) if (was[i]) for (int n : NEXT) if (from[i + n] < 0 && !sky_(i + n) && !far_[i + n]) far_[i + n] = (uint8_t)(k + 2); }
 		for (int i = 0; i < M; i++) if (far_[i] && from[i] < 0) L->deep2[(size_t)i * 4 + 1] = 0;
 		for (int i = TOWN_MW * 6; i < M - TOWN_MW * 6; i++) if (far_[i] && far_[i] < 4 && from[i] < 0) { // along the outline the painter mixed the two: what's a little farther on instead
 			C3 c = {};
@@ -324,12 +325,14 @@ float town_depth(uint16_t v) { return exp2f((v / 65535.f - .05f) / .9f * 5); } /
 static uint16_t depth_to(float d) { return (uint16_t)(std::clamp(log2f(d) / 5 * .9f + .05f, 0.f, 1.f) * 65535); }
 
 // ---------------------------------------------------------------- the buildings
-static bool dark_town(int type) { return type == 3 || type == 4 || type == 5 || type == 7 || type == 9 || type == 11; } // painted by the light of its fires and windows
+bool dark_town(int type) { return type == 3 || type == 4 || type == 5 || type == 7 || type == 9 || type == 11; } // painted by the light of its fires and windows
 #define B(n) (1ull << n)
 static const uint64_t BURNS[TOWNS] = { B(2) | B(3), 0, B(16), 0, 0, 0, 0, 0, B(16) | B(18) | B(19) | B(35) | B(42) | B(36) | B(43), 0, B(16) | B(26) | B(40) | B(41) | B(5) }; // in the sunny ones: lamps, forges, firebirds
 #undef B
 struct Own { uint8_t type, id; float d; int soft; }; // what doesn't stand on the ground: how far away (0: as the others); 1: see-through before the sky, 2: everywhere
-static const Own OWN[] = { { 0, 36, 9, 2 }, { 0, 43, 9, 2 }, { 3, 26, 2.2f, 2 }, { 3, 21, 6, 2 }, { 4, 17, 0, 1 }, { 5, 21, 0, 2 }, { 8, 26, 9, 2 }, { 8, 36, 0, 1 }, { 8, 43, 0, 1 }, { 9, 26, 12, 2 }, { 10, 31, 0, 1 }, { 10, 38, 0, 1 }, { 10, 6, 0, 1 }, { 10, 20, 0, 1 }, { 11, 26, 9, 2 }, { 11, 33, 0, 1 }, { 11, 40, 0, 1 }, { 11, 16, 0, 1 } };
+static const Own OWN[] = { { 0, 36, 9, 2 }, { 0, 43, 9, 2 }, { 1, 36, 2.6f, 0 }, { 1, 43, 2.6f, 0 }, { 3, 26, 2.2f, 2 }, { 3, 21, 6, 2 }, { 4, 17, 0, 1 }, { 5, 21, 0, 2 }, { 8, 26, 9, 2 }, { 8, 36, 0, 1 }, { 8, 43, 0, 1 }, { 9, 26, 12, 2 }, { 10, 31, 0, 1 }, { 10, 38, 0, 1 }, { 10, 6, 0, 1 }, { 10, 20, 0, 1 }, { 11, 26, 9, 2 }, { 11, 33, 0, 1 }, { 11, 40, 0, 1 }, { 11, 16, 0, 1 } };
+static int s_type = -1;
+static bool mirrored(int id) { return s_type == 9 && (id == 35 || id == 42); } // the cove's temple: its painted reflection goes, the water has one
 static Own own(int type, int id) { for (const Own& o : OWN) if (o.type == type && o.id == id) return o; return {}; }
 typedef void(__thiscall* def_t)(void*, int, int, int, int, int, int, void*, int, int, int, int, int, int, int);
 static std::shared_ptr<const TownPic> picture(const int* b, int frame, int x0, int y0, int soft, const TownLand& land) // frame: over the first one, or alone. What of it is the painting again is left out
@@ -375,6 +378,7 @@ static std::shared_ptr<const TownPic> picture(const int* b, int frame, int x0, i
 	static std::vector<uint8_t> gone, was;
 	static std::vector<int> todo;
 	gone.assign(N, 0);
+	if (mirrored(b[7])) for (int y = std::max(225 - y0, 0); y < h; y++) std::fill(gone.begin() + (size_t)y * w, gone.begin() + (size_t)(y + 1) * w, 3);
 	for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (same[(size_t)y * w + x] && all_same(x, y))
 		for (int j = std::max(y - 1, 0); j <= std::min(y + 1, h - 1); j++) for (int i = std::max(x - 1, 0); i <= std::min(x + 1, w - 1); i++) gone[(size_t)j * w + i] = 1;
 	for (int n = 0; n < 2; n++) { was = gone; for (size_t i = 0; i < N; i++) if (same[i] && !was[i] && near_(i, [&](size_t j) { return was[j] == 1; })) gone[i] = 1; }
@@ -459,6 +463,8 @@ static std::shared_ptr<const TownPic> picture(const int* b, int frame, int x0, i
 	light_up(land, b[7], w, h, lamp, &pic->glow);
 	return pic;
 }
+// The castle's bay and beach come with its docks and its bigger walls: they lie, in the plane of the painting's own water
+static bool lies(int id, int X, int Y) { return s_type == 0 && Y >= 181 && (id == 6 || id == 20 || ((id == 8 || id == 9) && (X < 575 || Y >= 205))); }
 // How deep a building is: at its foot as the ground there (or what it stands on), leaning back a little above, round at its sides.
 static std::shared_ptr<const std::vector<uint16_t>> shape_of(const TownLand& land, const TownPart& p, float fixed, std::vector<float>& all) // all: of what is drawn so far, 800 x 374
 {
@@ -466,7 +472,7 @@ static std::shared_ptr<const std::vector<uint16_t>> shape_of(const TownLand& lan
 	const auto& px = p.pic->px;
 	auto solid = [&](int x, int y) { return x >= 0 && y >= 0 && x < w && y < h && px[(size_t)y * w + x] >> 24 > 170; };
 	std::vector<float> foot(w, -1e6f), z(w), z2(w);
-	for (int x = 0; x < w; x++) for (int y = h - 1; y >= 0; y--) if (solid(x, y)) { foot[x] = (float)y + 1; break; }
+	for (int x = 0; x < w; x++) for (int y = h - 1; y >= 0; y--) if (solid(x, y) && !lies(p.id, p.x + x, p.y + y)) { foot[x] = (float)y + 1; break; }
 	for (int x = 1; x < w; x++) foot[x] = std::max(foot[x], foot[x - 1] - .5f); // what hangs over belongs to the foot beside it
 	for (int x = w - 2; x >= 0; x--) foot[x] = std::max(foot[x], foot[x + 1] - .5f);
 	for (int x = 0; x < w; x++) {
@@ -495,9 +501,10 @@ static std::shared_ptr<const std::vector<uint16_t>> shape_of(const TownLand& lan
 	for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
 		const size_t i = (size_t)y * w + x;
 		const float up = std::max(foot[x] - y, 0.f), e = std::clamp(in[i] / R, 0.f, 1.f), round = 1 - sqrtf(1 - (1 - e) * (1 - e));
-		const float d = z2[x] * (1 + .10f * up / F + (fixed > 0 ? 0.f : round * std::min(up / R, 1.f) * R * .8f / F));
-		(*o)[i * 4] = depth_to(d), (*o)[i * 4 + 1] = lamp[i] * 257, (*o)[i * 4 + 2] = (uint16_t)(thick / 128 * 65535);
 		const int X = p.x + x, Y = p.y + y;
+		const bool flat = lies(p.id, X, Y);
+		const float d = flat ? town_depth(land.deep[((size_t)(Y + TOWN_Y0) * TOWN_MW + 520 + TOWN_X0) * 4]) : z2[x] * (1 + .10f * up / F + (fixed > 0 ? 0.f : round * std::min(up / R, 1.f) * R * .8f / F));
+		(*o)[i * 4] = depth_to(d), (*o)[i * 4 + 1] = lamp[i] * 257, (*o)[i * 4 + 2] = flat ? 0 : (uint16_t)(thick / 128 * 65535);
 		if (p.soft != 2 && px[i] >> 24 > 127 && X >= 0 && Y >= 0 && X < TOWN_W && Y < TOWN_H) all[(size_t)Y * TOWN_W + X] = d;
 	}
 	return o;
@@ -507,7 +514,6 @@ static std::shared_ptr<const std::vector<uint16_t>> shape_of(const TownLand& lan
 static std::shared_ptr<const Town> s_town;
 static std::shared_ptr<const TownLand> s_land;
 static std::shared_ptr<const MapData> s_dummy;
-static int s_type = -1;
 static const char* s_dlg;
 struct Held { const void* def = nullptr; int frame = -1; double since = 0; std::shared_ptr<const TownPic> pic; std::shared_ptr<const std::vector<uint16_t>> deep; bool seen = false; };
 static std::unordered_map<int, Held> s_held; // by the building's number
@@ -763,7 +769,7 @@ void main()
 #ifdef SHADOW
 	v_cut = 0.0;
 #endif
-	if (abs(u_how.x) < 0.5) { // an edge: a tree before the hill behind it
+	if (abs(u_how.x) < 0.5 && textureLod(u_flow, t, 0.0).b > 0.5) { // an edge: a tree before the hill behind it
 		vec2 s = u_from.zw * 2.5;
 		vec4 n = vec4(textureLod(u_deep, t + vec2(s.x, 0.0), 0.0).r, textureLod(u_deep, t - vec2(s.x, 0.0), 0.0).r, textureLod(u_deep, t + vec2(0.0, s.y), 0.0).r, textureLod(u_deep, t - vec2(0.0, s.y), 0.0).r);
 		vec4 m = vec4(textureLod(u_deep, t + s, 0.0).r, textureLod(u_deep, t - s, 0.0).r, textureLod(u_deep, t + vec2(s.x, -s.y), 0.0).r, textureLod(u_deep, t + vec2(-s.x, s.y), 0.0).r);
@@ -987,7 +993,7 @@ void main()
 	o_color = o_albedo = vec4(c, a);
 	o_normal = vec4(dirView(n), s);
 	o_emit = vec4(e, a);
-	o_depth = vec4(toView(v_w).z, sort_, relief, s);
+	o_depth = vec4(toView(v_w).z, sort_ + 0.8 * max(1.0 - a, 0.4 * smoothstep(5.5, 8.0, deep(k.r))), relief, s); // (up to 1.4: fading into the sky, for the light; far hills belong to it)
 	o_motion = vec4(0.0, 0.0, 0.0, s);
 }
 #endif
@@ -1016,8 +1022,8 @@ static GLuint texture2d(GLenum f, int w, int h, int layers = 0)
 static void programs()
 {
 	const std::string scene = TOWN_SCENE, dark = std::string("#version 460 core\n#define SHADOW\n") + (TOWN_SCENE + 18);
-	const std::string both = std::string("layout(binding = 4) uniform sampler2D u_deep;\n") + TOWN_LIB;
-	const std::string ground = both + "uniform vec4 u_lev;\nlayout(binding = 5) uniform sampler2D u_flow;\nlayout(binding = 1) uniform sampler2D u_art;\n#define ART(p) texelFetch(u_art, clamp(p, ivec2(0), textureSize(u_art, 0) - 1), 0)\n" + TOWN_ENLARGE + FFT_WAVES_GLSL;
+	const std::string both = std::string("layout(binding = 4) uniform sampler2D u_deep;\nlayout(binding = 5) uniform sampler2D u_flow; // (.b: an edge is near)\n") + TOWN_LIB;
+	const std::string ground = both + "uniform vec4 u_lev;\nlayout(binding = 1) uniform sampler2D u_art;\n#define ART(p) texelFetch(u_art, clamp(p, ivec2(0), textureSize(u_art, 0) - 1), 0)\n" + TOWN_ENLARGE + FFT_WAVES_GLSL;
 	const std::string part = both + "#define PART\nuniform vec4 u_lev;\nlayout(binding = 8) uniform sampler2DArray u_parts;\nfloat g_layer = 0.0;\n#define ART(p) texelFetch(u_parts, ivec3(p, int(g_layer + 0.5)), 0)\n" + TOWN_ENLARGE;
 	p_ground = gl_program("town", { { GL_VERTEX_SHADER, scene + both + TOWN_VS }, { GL_FRAGMENT_SHADER, scene + TOWN_GBUF + ground + TOWN_FS } });
 	p_part = gl_program("town's buildings", { { GL_VERTEX_SHADER, scene + both + TOWN_VS }, { GL_FRAGMENT_SHADER, scene + TOWN_GBUF + part + TOWN_FS } });
@@ -1032,14 +1038,14 @@ void town_upload(const World& f, double t)
 {
 	const Town& o = *f.town;
 	if (!t_paint) {
-		t_paint = texture2d(GL_RGBA8, TOWN_MW, TOWN_MH), t_paint2 = texture2d(GL_RGBA8, TOWN_MW, TOWN_MH), t_deep2 = texture2d(GL_RGBA16, TOWN_MW, TOWN_MH), t_sky = texture2d(GL_RGBA8, TOWN_MW, TOWN_MH), t_deep = texture2d(GL_RGBA16, TOWN_MW, TOWN_MH), t_flow = texture2d(GL_RG8, TOWN_MW, TOWN_MH);
+		t_paint = texture2d(GL_RGBA8, TOWN_MW, TOWN_MH), t_paint2 = texture2d(GL_RGBA8, TOWN_MW, TOWN_MH), t_deep2 = texture2d(GL_RGBA16, TOWN_MW, TOWN_MH), t_sky = texture2d(GL_RGBA8, TOWN_MW, TOWN_MH), t_deep = texture2d(GL_RGBA16, TOWN_MW, TOWN_MH), t_flow = texture2d(GL_RGBA8, TOWN_MW, TOWN_MH);
 		t_parts = texture2d(GL_RGBA8, ROOM, ROOM, 2), t_shapes = texture2d(GL_RGBA16, ROOM, ROOM);
 	}
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 	if (s_up_land != o.land.get()) {
 		const TownLand& l = *(s_up_land = o.land.get());
 		glTextureSubImage2D(t_paint, 0, 0, 0, TOWN_MW, TOWN_MH, GL_RGBA, GL_UNSIGNED_BYTE, l.paint.data()), glTextureSubImage2D(t_sky, 0, 0, 0, TOWN_MW, TOWN_MH, GL_RGBA, GL_UNSIGNED_BYTE, l.sky.data());
-		glTextureSubImage2D(t_deep, 0, 0, 0, TOWN_MW, TOWN_MH, GL_RGBA, GL_UNSIGNED_SHORT, l.deep.data()), glTextureSubImage2D(t_flow, 0, 0, 0, TOWN_MW, TOWN_MH, GL_RG, GL_UNSIGNED_BYTE, l.flow.data());
+		glTextureSubImage2D(t_deep, 0, 0, 0, TOWN_MW, TOWN_MH, GL_RGBA, GL_UNSIGNED_SHORT, l.deep.data()), glTextureSubImage2D(t_flow, 0, 0, 0, TOWN_MW, TOWN_MH, GL_RGBA, GL_UNSIGNED_BYTE, l.flow.data());
 		glTextureSubImage2D(t_paint2, 0, 0, 0, TOWN_MW, TOWN_MH, GL_RGBA, GL_UNSIGNED_BYTE, l.paint2.data()), glTextureSubImage2D(t_deep2, 0, 0, 0, TOWN_MW, TOWN_MH, GL_RGBA, GL_UNSIGNED_SHORT, l.deep2.data());
 		s_cols.assign((TOWN_MW / 16) * (TOWN_MH / 16), 0);
 		for (int y = 0; y < TOWN_MH / 16; y++) for (int x = 0; x < TOWN_MW / 16; x++) {

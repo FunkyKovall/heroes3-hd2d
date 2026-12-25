@@ -200,6 +200,7 @@ void main()
 	float lit, ndl;
 	vec3 add = vec3(0.0);
 	vec4 rf = vec4(0.0);
+	float painted = u_sky0.w > 1.5 ? smoothstep(u_shadowp.z, u_shadowp.w, z) : 0.0; // a town's far hills: no shadows but the painter's
 	// point lights (wrapped so people, cards facing the camera, catch them too)
 	for (int i = 0; i < u_nlights; i++) {
 		vec3 l = u_lpos[i].xyz - p;
@@ -215,8 +216,8 @@ void main()
 	if (u_water.x > 0.5 && abs(dz.g - 4.0) < 0.5) {
 		// the sea (its colour is the light that came up through it: the bed, absorbed, and the water's own)
 		lit = sunShadow(p, n, dz.g, z);
-		if (u_rt.x > 0.5) lit = min(lit, texture(u_rtsun, ruv).r);
-		lit = mix(1.0, lit, u_shadowp.x);
+		if (u_rt.x > 0.5) lit = min(lit, max(texture(u_rtsun, ruv).r, painted));
+		lit = mix(1.0, lit, u_shadowp.x * (u_sky0.w > 1.5 ? 0.4 : 1.0));
 		vec3 V = -normalize(p), N = n, L = u_sun.xyz;
 		float ndv = dot(N, V);
 		if (ndv < 0.03) N = normalize(N + V * (0.03 - ndv)), ndv = 0.03;
@@ -260,7 +261,7 @@ void main()
 	// sun: shadows only where it would shine; relief: a little brighter facing it, darker turned away
 	ndl = dot(n, u_sun.xyz);
 	lit = sunShadow(p, n, dz.g, z);
-	if (u_rt.x > 0.5) lit = min(lit, texture(u_rtsun, ruv).r); // the map: crisp near; the rays: all the way out
+	if (u_rt.x > 0.5) lit = min(lit, max(texture(u_rtsun, ruv).r, painted)); // the map: crisp near; the rays: all the way out
 	float shade = u_day.z - u_day.x * u_shadowp.x * (1.0 - lit) * smoothstep(-0.05, 0.25, ndl);
 	shade *= 1.0 + 0.18 * (clamp(ndl, -1.0, 1.0) - 0.45);
 	// relief (as d2-hd's): bumps turned toward the sun brighter, away darker, flat ground unchanged; a third of it in
@@ -301,8 +302,9 @@ void main()
 	// the unexplored: hidden where the game hides it (its picture: a point at a height shows farther north)
 	vec3 rel = turn(vec3(p.x, -p.y * u_pitch.x - p.z * u_pitch.y, p.y * u_pitch.y - p.z * u_pitch.x), -u_eye.w), wp = u_eye.xyz + rel;
 	if (u_sky0.w > 1.5) { // a town; its sky is a picture
-		if (dz.g > 4.5) {
-			vec3 d = normalize(rel);
+		float far_ = dz.g > 4.5 ? 1.0 : dz.g < 1.5 ? clamp((dz.g - 1.0) * 2.5, 0.0, 1.0) : 0.0; // how much of the sky is in it
+		if (far_ > 0.0) {
+			vec3 d = normalize(rel), ground = c;
 			float l = luma(base.rgb), night = 1.0 - clamp(u_day.z * 1.35, 0.0, 1.0);
 			c = base.rgb * mix(0.30 + 0.70 * u_day.z, 1.0, 0.25 * u_day.z) * mix(vec3(1.0), vec3(0.62, 0.74, 1.12), night);
 			c = c * mix(vec3(1.0), vec3(1.02, 0.80, 0.74), u_dusk) + vec3(1.0, 0.42, 0.15) * u_dusk * (0.06 + 0.42 * l) * smoothstep(0.34, -0.06, d.z); // the evening
@@ -311,9 +313,10 @@ void main()
 			c += vec3(0.80, 0.88, 1.0) * star * night * smoothstep(0.55, 0.15, l) * smoothstep(0.0, 0.2, d.z + 0.55);
 			float mu = max(dot(d, u_sunw.xyz), 0.0);
 			c += u_sunc * (0.10 * pow(mu, 12.0) + 0.25 * pow(mu, 200.0)) * min(u_sun.w, 1.0);
+			c = mix(ground, c, far_);
 		}
 		if (nothing) c = u_sky1.rgb * u_day.z;
-		o = vec4(c, dz.g > 4.5 || nothing ? 0.3 : 1.0);
+		o = vec4(c, nothing ? 0.3 : mix(1.0, 0.3, far_));
 		if (u_light.w < 0.5) return;
 	}
 	if (nothing) wp = u_eye.xyz + rel * (u_eye.z / max(-rel.z, 1.0)), c = vec3(0.0);
