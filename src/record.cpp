@@ -1,0 +1,734 @@
+// The game's side of the map: instead of its painter, everything in sight is read from the game's own tables (the same ones
+// the painter used, function by function) and handed to the renderer. Its picture gets a key colour there, so that what the
+// game puts over the map later, dialogs and texts, still shows.
+// Addresses: h3hota.exe (HotA 1.8), the code of Shadow of Death 3.2 with HotA's changes; HD Mod's own hooks stay in place.
+#include "scene.h"
+#include "config.h"
+#include <algorithm>
+#include <cmath>
+#include <mutex>
+#include <unordered_map>
+
+#pragma pack(push, 1)
+struct Obj { uint32_t setup; uint8_t x, y, z, _; uint16_t type; uint8_t anim, _2; };
+struct Type { uint32_t _0; const char* name; uint32_t _1[2]; int8_t w, h, _2[2]; uint32_t draw[2], pass[2], shadow[2], visit[2], _3; int32_t type, sub; uint8_t flat, _4[3]; };
+struct Tile { int32_t setup; int8_t land, lspr, river, rspr, road, dspr; int16_t _0; uint8_t mirror, flags; uint32_t _1; uint16_t* a; uint16_t* b; uint32_t _2; uint16_t what; uint8_t _3[6]; };
+struct Def;
+struct DefFrame { void* vt; char name[12]; uint32_t _[3]; int32_t bytes, _1, packing, W, H, w, h, x, y, pitch; const uint8_t* px; };
+struct DefGroup { int32_t n, room; DefFrame** f; };
+struct Def { void* vt; char name[12]; uint32_t _[3]; DefGroup** group; uint8_t *pal16, *pal24; int32_t groups; int32_t* have; int32_t w, h; };
+#pragma pack(pop)
+static_assert(sizeof(Obj) == 12 && sizeof(Type) == 0x44 && sizeof(Tile) == 0x26 && sizeof(DefFrame) == 0x48 && offsetof(Def, w) == 0x30, "the game's structures");
+constexpr uint32_t DEF_VT = 0x63d6b0;
+
+#define ADV at<char*>(0x6992b8)
+#define MAINP at<char*>(0x699538)
+#define PLAYER at<char*>(0x69ccfc)
+#define SCREEN at<char*>(at<uint32_t>(0x6992d0) + 0x40)
+
+double now()
+{
+	LARGE_INTEGER q, hz;
+	QueryPerformanceCounter(&q), QueryPerformanceFrequency(&hz);
+	return double(q.QuadPart) / hz.QuadPart;
+}
+
+// ---------------------------------------------------------------- what goes to the renderer
+static std::mutex s_mx;
+static std::shared_ptr<World> s_world;
+static std::vector<uint32_t> s_pic;
+static int s_pw, s_ph;
+static uint32_t s_pno;
+static bool s_pmap, s_reset;
+static std::vector<SprUpload> s_up;
+static std::vector<std::pair<int, Shape>> s_newshapes;
+bool g_map_shown;
+
+std::shared_ptr<World> scene_latest() { std::lock_guard<std::mutex> l(s_mx); return s_world; }
+bool scene_picture(uint32_t& no, int& w, int& h, bool& map, void (*take)(const uint32_t*, int, int))
+{
+	std::lock_guard<std::mutex> l(s_mx);
+	if (no == s_pno) return false;
+	no = s_pno, w = s_pw, h = s_ph, map = s_pmap;
+	take(s_pic.data(), w, h);
+	return true;
+}
+void scene_uploads(std::vector<SprUpload>& out, std::vector<std::pair<int, Shape>>& shapes, bool& reset)
+{
+	std::lock_guard<std::mutex> l(s_mx);
+	out.swap(s_up), shapes.swap(s_newshapes), reset = s_reset;
+	s_up.clear(), s_newshapes.clear(), s_reset = false;
+}
+
+// ---------------------------------------------------------------- sprites
+static bool is_def(const Def* d) { return (uint32_t)d > 0x10000 && !IsBadReadPtr(d, sizeof *d) && (uint32_t)d->vt == DEF_VT; }
+static int frames(const Def* d, int g = 0) { return d && g < d->groups && d->have[g] ? d->group[g]->n : 0; }
+
+static bool decode(const DefFrame* f, std::vector<uint8_t>& o) // w * h palette indices
+{
+	const int w = f->w, h = f->h;
+	const uint8_t *d = f->px, *end = d + f->bytes;
+	if (w <= 0 || h <= 0 || w > 2048 || h > 2048 || !d || IsBadReadPtr(d, f->bytes)) return false;
+	o.assign((size_t)w * h, 0);
+	for (int y = 0; y < h; y++) {
+		uint8_t* q = &o[(size_t)y * w];
+		if (f->packing == 0) { if (d + (y + 1) * w <= end) memcpy(q, d + y * w, w); continue; }
+		const int runs = f->packing == 3 ? w / 32 : 1, len = f->packing == 3 ? 32 : w;
+		for (int r = 0; r < runs; r++) {
+			const uint8_t* p = d + (f->packing == 1 ? ((uint32_t*)d)[y] : ((uint16_t*)d)[y * runs + r]);
+			for (int x = 0; x < len;) {
+				if (p + 1 >= end + 1 || p < d) break;
+				int c, n;
+				if (f->packing == 1) c = p[0], n = p[1] + 1, p += 2;
+				else c = *p >> 5, n = (*p & 31) + 1, p++;
+				const bool raw = c == (f->packing == 1 ? 255 : 7);
+				if (raw && p + n > end) break;
+				const int k = std::min(n, len - x);
+				if (raw) memcpy(q + r * 32 + x, p, k), p += n;
+				else memset(q + r * 32 + x, c, k);
+				x += n;
+			}
+		}
+	}
+	return true;
+}
+constexpr uint32_t FRAME_VT = 0x63d6bc;
+// HotA keeps the frames of its own terrains (Highlands, Wasteland) and some of its creatures in a form of its own: the game
+// draws such a picture for us, over black and over white, which tells what is solid.
+static bool own_kind(const DefFrame* f) { return *(uint32_t*)&f->vt != FRAME_VT; }
+static bool pixels(const Def* d, int g, int f, std::vector<uint8_t>& px, std::vector<uint32_t>* col = nullptr) // palette indices; or 255 with the colours apart
+{
+	const DefFrame* q = d->group[g]->f[f];
+	if (IsBadReadPtr(q, sizeof *q)) return false;
+	if (col) col->clear();
+	if (!own_kind(q)) return decode(q, px);
+	const int W = d->w, H = d->h;
+	if (g || W < 1 || H < 1 || W > 1024 || H > 1024 || q->x < 0 || q->y < 0 || q->w < 1 || q->h < 1 || q->x + q->w > W || q->y + q->h > H) return false; // (the game draws nothing but group 0 on the map this way)
+	std::vector<uint32_t> b((size_t)W * H, 0), w((size_t)W * H, 0xffffff);
+	for (auto* o : { &b, &w }) ((void(__thiscall*)(const Def*, int, int, int, int, int, uint32_t*, int, int, int, int, int, int))0x47b6e0)(d, f, 0, 0, W, H, o->data(), 0, 0, W, H, W * 4, 0);
+	px.assign((size_t)q->w * q->h, 0);
+	if (col) col->assign(px.size(), 0);
+	for (int y = 0; y < q->h; y++)
+		for (int x = 0; x < q->w; x++) {
+			const uint32_t m = b[(size_t)(q->y + y) * W + q->x + x], n = w[(size_t)(q->y + y) * W + q->x + x];
+			const float a = 1 - ((int)(n >> 8 & 255) - (int)(m >> 8 & 255)) / 255.f;
+			if (a < .6f) continue; // (a shadow is half see-through)
+			auto c = [&](int s) { return (uint32_t)std::min((m >> s & 255) / a, 255.f); };
+			px[(size_t)y * q->w + x] = 255;
+			if (col) (*col)[(size_t)y * q->w + x] = c(16) | c(8) << 8 | c(0) << 16 | 0xff000000u;
+		}
+	return true;
+}
+static bool drawn_tile(const Def* d, int spr, uint32_t* out)
+{
+	static uint32_t buf[64 * 64];
+	constexpr uint32_t NONE = 0x5a010203;
+	for (uint32_t& p : buf) p = NONE;
+	((void(__thiscall*)(const Def*, int, int, int, int, int, uint32_t*, int, int, int, int, int, int, int))0x47b870)(d, spr, 0, 0, 32, 32, buf, 0, 0, 64, 64, 256, 0, 0);
+	for (int y = 0; y < 64; y++)
+		for (int x = 0; x < 64; x++) if ((buf[y * 64 + x] != NONE) != (x < 32 && y < 32)) { LOGONCE("%.12s %d can't be drawn (%d,%d)", d->name, spr, x, y); return false; }
+	for (int i = 0; i < 1024; i++) {
+		const uint32_t c = buf[i / 32 * 64 + i % 32];
+		out[i] = (c >> 16 & 255) | (c & 0xff00) | (c & 255) << 16;
+	}
+	return true;
+}
+static uint32_t colour(const Def* d, int i) { const uint8_t* p = d->pal24 + 0x1c + i * 3; return p[0] | p[1] << 8 | p[2] << 16 | 0xff000000u; }
+static bool bright(const Def* d, int i) { const uint8_t* p = d->pal24 + 0x1c + i * 3; return std::max({ p[0], p[1], p[2] }) > 63; }
+
+static std::unordered_map<uint64_t, Img> s_img;
+static std::unordered_map<uint32_t, std::vector<bool>> s_masks; // (pic_key) their solid pixels, from the top: for the mouse
+static Shape s_shape[MAX_SHAPES];
+static int s_sx, s_sy, s_sh, s_sl;
+int g_atlas_gen;
+static bool try_place(int w, int h, Img& m)
+{
+	if (s_sx + w > ATLAS) s_sx = 0, s_sy += s_sh, s_sh = 0;
+	if (s_sy + h > ATLAS) s_sx = s_sy = s_sh = 0, s_sl++;
+	static const int rows = g_test && getenv("H3HD_ATLAS") ? atoi(getenv("H3HD_ATLAS")) : ATLAS * ATLAS_LAYERS; // (test: it fills up soon)
+	if (s_sl * ATLAS + s_sy + h > rows) return false;
+	m.u = s_sx, m.v = s_sy, m.layer = s_sl;
+	s_sx += w, s_sh = std::max(s_sh, h);
+	return true;
+}
+static void place(int w, int h, Img& m)
+{
+	if (try_place(w, h, m)) return;
+	logf("sprite atlas full (%u pictures): starting over", (unsigned)s_masks.size());
+	s_img.clear(), s_masks.clear(), s_sx = s_sy = s_sh = s_sl = 0, g_atlas_gen++;
+	{ std::lock_guard<std::mutex> l(s_mx); s_up.clear(), s_reset = true; }
+	try_place(w, h, m);
+}
+static uint64_t name_key(const Def* d)
+{
+	uint64_t k = 14695981039346656037ull;
+	for (int i = 0; i < 12 && d->name[i]; i++) k = (k ^ (uint8_t)d->name[i]) * 1099511628211ull;
+	return k;
+}
+// fire and magic: bright and strongly coloured (the shader has the same rule)
+static bool glows(uint32_t c)
+{
+	const int r = c & 255, g = c >> 8 & 255, b = c >> 16 & 255, hi = std::max({ r, g, b }), lo = std::min({ r, g, b });
+	return hi > 170 && hi - lo > 90 && !(r > 150 && g < 60 && b < 60);
+}
+static bool glowing(const Type& t) // fires, portals, wells, lava, and the creatures made of them
+{
+	switch (t.type) {
+	case 12: case 43: case 44: case 45: case 48: case 49: case 60: case 127: case 128: case 157: case 158: return true;
+	case 54: return t.sub == 52 || t.sub == 53 || t.sub == 114 || t.sub == 129 || t.sub == 130 || t.sub == 131;
+	}
+	return false;
+}
+static bool lamps(int type) { return type == 98 || type == 17 || type == 20 || type == 53 || type == 95 || type == 87 || type == 88 || type == 89 || type == 90 || type == 100 || type == 47; } // someone lives there: lit windows after dark
+static uint32_t foamed(uint32_t c)
+{
+	const int r = c & 255, g = c >> 8 & 255, b = c >> 16 & 255;
+	return b > 60 && b > r * 5 / 4 && b >= g ? 0xffd8d0b8 : c;
+}
+static uint32_t river(uint32_t c) // the purple of mouths and lakes: as our rivers are
+{
+	const int r = c & 255, g = c >> 8 & 255, b = c >> 16 & 255, l = r + g + b;
+	return b > r * 5 / 4 && b > g * 5 / 4 ? 0xff000000 | std::min(l * 112 / 380, 255) << 16 | std::min(l * 86 / 380, 255) << 8 | l * 50 / 380 : c;
+}
+static const uint32_t FLAG[9] = { 0xff0000ff, 0xffff5231, 0xff52739c, 0xff299442, 0xff0084ff, 0xffa5298c, 0xffa59c08, 0xff8c7bc6, 0xff848484 }; // ABGR; the last: nobody's
+
+// flag: whose colour the flag pixels get, -2: they are nothing; -3: and the water painted around it is foam (rocks in the sea); -4: and its water is a river's
+static const Img* image(const Def* d, int g, int f, int flag)
+{
+	const uint64_t k = name_key(d) * 31 + ((uint64_t)g << 24 | (uint64_t)f << 8 | (uint8_t)(flag + 4));
+	if (auto it = s_img.find(k); it != s_img.end()) return &it->second;
+	const DefFrame* q = d->group[g]->f[f];
+	Img m;
+	std::vector<uint8_t> px;
+	std::vector<uint32_t> col;
+	if (!pixels(d, g, f, px, &col)) { LOGONCE("sprite %.12s %d %d can't be read", d->name, g, f); return &(s_img[k] = m); }
+	auto solid = [&](uint8_t p) { // 0..7: nothing, shadows (ours are real) and the flag by their bright colours; many pictures have dark colours of their own there
+		if (p > 7) return true;
+		return p && (!bright(d, p) || (p == 5 && flag >= -1));
+	};
+	std::vector<size_t> lone; // single pixels around a picture: what was left of its shadow's edge
+	for (int y = 0; y < q->h; y++)
+		for (int x = 0; x < q->w; x++) {
+			if (!solid(px[(size_t)y * q->w + x])) continue;
+			int n = 0;
+			for (int b = std::max(y - 1, 0); b <= std::min(y + 1, q->h - 1); b++) for (int a = std::max(x - 1, 0); a <= std::min(x + 1, q->w - 1); a++) n += solid(px[(size_t)b * q->w + a]);
+			if (n < 2) lone.push_back((size_t)y * q->w + x);
+		}
+	for (size_t i : lone) px[i] = 0;
+	int x0 = q->w, y0 = q->h, x1 = -1, y1 = -1;
+	for (int y = 0; y < q->h; y++)
+		for (int x = 0; x < q->w; x++)
+			if (solid(px[(size_t)y * q->w + x])) x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+	if (x1 < 0) return &(s_img[k] = m);
+	m.w = x1 - x0 + 1, m.h = y1 - y0 + 1, m.ox = q->x + x0, m.oy = q->H - (q->y + y1 + 1);
+	place(m.w + 2, m.h + 2, m);
+	SprUpload up{ m.u, m.v, uint16_t(m.w + 2), uint16_t(m.h + 2), m.layer, std::vector<uint32_t>((size_t)(m.w + 2) * (m.h + 2)) };
+	m.u++, m.v++;
+	uint32_t sum[3] = {};
+	auto& mask = s_masks[pic_key(m.u, m.v, m.layer)];
+	mask.assign((size_t)m.w * m.h, false);
+	for (int y = 0; y < m.h; y++)
+		for (int x = 0; x < m.w; x++) {
+			const uint8_t p = px[(size_t)(y0 + y) * q->w + x0 + x];
+			if (!solid(p)) continue;
+			const uint32_t c = !col.empty() ? col[(size_t)(y0 + y) * q->w + x0 + x] : p == 5 && flag >= -1 && bright(d, p) ? FLAG[flag < 0 || flag > 7 ? 8 : flag] : flag == -3 ? foamed(colour(d, p)) : flag == -4 ? river(colour(d, p)) : colour(d, p);
+			up.px[(size_t)(y + 1) * up.w + x + 1] = c, mask[(size_t)y * m.w + x] = true;
+			if (p != 5 && glows(c)) m.ex += m.ox + x, m.ey += m.oy + m.h - 1 - y, m.emit++, sum[0] += c & 255, sum[1] += c >> 8 & 255, sum[2] += c >> 16 & 255;
+		}
+	if (m.emit) {
+		m.ex /= m.emit, m.ey /= m.emit;
+		for (int k = 0; k < 3; k++) m.glow |= (uint32_t)(sum[k] / m.emit) << (8 * k);
+	}
+	std::lock_guard<std::mutex> l(s_mx);
+	s_up.push_back(std::move(up));
+	return &(s_img[k] = m);
+}
+
+bool atlas_solid(const Spr& s, int x, int y)
+{
+	if (s.fx & 128) x = s.w - 1 - x;
+	if (x < 0 || y < 0 || x >= s.w || y >= s.h) return false;
+	const auto m = s_masks.find(pic_key(s.u, s.v, s.layer));
+	return m != s_masks.end() && m->second.size() == (size_t)s.w * s.h && m->second[(size_t)(s.h - 1 - y) * s.w + x];
+}
+Img atlas_add(const uint32_t* px, int w, int h)
+{
+	Img m;
+	m.w = w, m.h = h;
+	place(w + 2, h + 2, m);
+	SprUpload up{ m.u, m.v, uint16_t(w + 2), uint16_t(h + 2), m.layer, std::vector<uint32_t>((size_t)(w + 2) * (h + 2)) };
+	m.u++, m.v++;
+	auto& mask = s_masks[pic_key(m.u, m.v, m.layer)];
+	mask.assign((size_t)w * h, false);
+	uint32_t sum[3] = {};
+	for (int y = 0; y < h; y++)
+		for (int x = 0; x < w; x++) {
+			const uint32_t c = px[(size_t)y * w + x];
+			up.px[(size_t)(y + 1) * up.w + x + 1] = c, mask[(size_t)y * w + x] = c >> 24 > 127;
+			if (c >> 24 > 60 && glows(c)) m.ex += x, m.ey += h - 1 - y, m.emit++, sum[0] += c & 255, sum[1] += c >> 8 & 255, sum[2] += c >> 16 & 255;
+		}
+	if (m.emit) {
+		m.ex /= m.emit, m.ey /= m.emit;
+		for (int k = 0; k < 3; k++) m.glow |= (uint32_t)(sum[k] / m.emit) << (8 * k);
+	}
+	std::lock_guard<std::mutex> l(s_mx);
+	s_up.push_back(std::move(up));
+	return m;
+}
+
+// ---------------------------------------------------------------- how deep a picture is
+// The game's masks tell which tiles a thing stands on; the picture shows its front, and its top above that. So a pixel's
+// place is known but for how it is shared between depth and height: from the front edge on the ground it leans back, to
+// the middle of the blocked tiles at the top. Its back, which the picture can't show, goes down behind that: for shadows.
+struct Column { float base, mid, back, top; bool any, stands; };
+template <class F> static void make_shape(Shape& s, int W, int H, bool flat, const int* lo, const int* hi, F solid) // lo, hi: blocked rows per column of tiles, from below; hi < lo: none
+{
+	s.w = W, s.h = H;
+	Column c[SHAPE] = {};
+	for (int i = 0; i < SHAPE; i++) {
+		const int x0 = i * W / SHAPE, x1 = std::max(x0 + 1, (i + 1) * W / SHAPE);
+		int low = H, top = -1;
+		for (int x = x0; x < x1; x++)
+			for (int u = 0; u < H; u++) if (solid(x, u)) low = std::min(low, u), top = std::max(top, u);
+		const int t = std::min((x0 + x1) / 64, W / 32 - 1);
+		if (!(c[i].any = top >= 0)) continue;
+		c[i].top = top + 1.f;
+		if (hi[t] < lo[t]) continue;
+		const float d0 = lo[t] * 32.f, d1 = (hi[t] + 1) * 32.f;
+		if (low >= d1) continue;
+		c[i].stands = true;
+		c[i].base = std::clamp((float)low, d0, d1 - 8);
+		c[i].back = d1 - c[i].base;
+		c[i].mid = std::min(c[i].back / 2, (c[i].top - c[i].base) * .45f);
+	}
+	int stands = 0;
+	for (const Column& q : c) stands += q.stands;
+	for (int i = 0; i < SHAPE; i++) { // what hangs over or has no block at all
+		if (!c[i].any || c[i].stands) continue;
+		if (!stands) { int low = 0; for (; low < H && !solid(std::min(i * W / SHAPE, W - 1), low);) low++; c[i].base = (float)std::min(low, (int)c[i].top), c[i].mid = 4, c[i].back = 12; continue; }
+		int a = i, b = i;
+		while (a >= 0 && !c[a].stands) a--;
+		while (b < SHAPE && !c[b].stands) b++;
+		const Column &p = c[a >= 0 ? a : b], &q = c[b < SHAPE ? b : a];
+		const float t = a >= 0 && b < SHAPE ? float(i - a) / (b - a) : 0;
+		c[i].base = p.base + (q.base - p.base) * t, c[i].mid = p.mid + (q.mid - p.mid) * t, c[i].back = p.back + (q.back - p.back) * t;
+	}
+	Column e[SHAPE];
+	for (int i = 0; i < SHAPE; i++) { // no steps between neighbours
+		float sum[3] = {}, n = 0;
+		for (int k = std::max(i - 2, 0); k <= std::min(i + 2, SHAPE - 1); k++) if (c[k].any) sum[0] += c[k].base, sum[1] += c[k].mid, sum[2] += c[k].back, n++;
+		e[i] = c[i];
+		if (n) e[i].base = sum[0] / n, e[i].mid = sum[1] / n, e[i].back = sum[2] / n;
+		else e[i].base = (float)H;
+	}
+	float wall[SHAPE] = {}; // the front without its porches and steps: those are low, the roof above goes straight on
+	for (int i = 0; i < SHAPE; i++) {
+		float n = 0;
+		const int r = std::min({ 7, i, SHAPE - 1 - i }); // (as much on both sides: what runs slantwise keeps its line)
+		for (int k = i - r; k <= i + r; k++) if (c[k].any) wall[i] += e[k].base, n++;
+		wall[i] = n ? wall[i] / n : e[i].base;
+	}
+	float foot = 1e9f;
+	for (int i = 0; i < SHAPE; i++) if (c[i].any && (c[i].stands || !stands)) foot = std::min(foot, e[i].base);
+	s.foot = (uint16_t)(foot < 1e9f ? foot + .5f : 0);
+	for (int j = 0; j < SHAPE; j++)
+		for (int i = 0; i < SHAPE; i++) {
+			const float u = (j + .5f) * H / SHAPE;
+			const Column& q = e[i];
+			float a = u, b = u;
+			if (!flat && u > q.base) {
+				const float t = std::min((u - q.base) / std::max(q.top - q.base, 1.f), 1.f);
+				a = std::min(q.base + (wall[i] - q.base) * std::min((u - q.base) / 48, 1.f) + q.mid * t, u);
+				b = std::max(q.base + q.back - (q.back - q.mid) * t, a);
+			}
+			const float v[3] = { a, b, q.base };
+			for (int k = 0; k < 3; k++) s.d[j * SHAPE + i][k] = (uint8_t)std::clamp(v[k] + .5f, 0.f, 255.f);
+		}
+}
+static std::unordered_map<uint64_t, int> s_shapes;
+static int s_shape_n;
+int shape_add(const Shape& s)
+{
+	const int n = s_shape_n++;
+	std::lock_guard<std::mutex> l(s_mx);
+	s_newshapes.push_back({ shape_slot(n), s_shape[shape_slot(n)] = s });
+	return n;
+}
+bool shape_live(int n) { return n >= s_shape_n - MAX_SHAPES + 64; } // (the oldest make room)
+static int shape_for(const Def* d, int g, const Type* t) // t null: a hero or boat, on the middle tile of its lowest row
+{
+	uint64_t k = name_key(d) * 31 + g;
+	if (t) k ^= ((uint64_t)t->pass[0] << 7 ^ (uint64_t)t->pass[1] << 29) * 0x9e3779b97f4a7c15ull ^ t->flat;
+	if (auto it = s_shapes.find(k); it != s_shapes.end() && shape_live(it->second)) return shape_slot(it->second);
+	int lo[8], hi[8];
+	const int tw = std::clamp(d->w / 32, 1, 8), th = std::clamp(d->h / 32, 1, 6);
+	for (int c = 0; c < 8; c++) {
+		lo[c] = 0, hi[c] = -1;
+		if (!t) { if (c == tw / 2) hi[c] = 0; continue; }
+		bool first = true;
+		for (int r = 0; r < th && c < tw; r++) {
+			const int bit = 47 - r * 8 - (tw - 1 - c);
+			if (!(t->pass[bit >> 5] >> (bit & 31) & 1) || (t->visit[bit >> 5] >> (bit & 31) & 1)) { if (first) lo[c] = r, first = false; hi[c] = r; }
+		}
+	}
+	std::vector<uint8_t> all((size_t)d->w * d->h), px;
+	for (int f = 0; f < std::min(frames(d, g), 8); f++) {
+		const DefFrame* q = d->group[g]->f[f];
+		if (!pixels(d, g, f, px)) continue;
+		for (int y = 0; y < q->h; y++)
+			for (int x = 0; x < q->w; x++)
+				if (px[(size_t)y * q->w + x] > 7) if (const int X = q->x + x, Y = q->y + y; X >= 0 && Y >= 0 && X < d->w && Y < d->h) all[(size_t)Y * d->w + X] = 1;
+	}
+	Shape s;
+	make_shape(s, d->w, d->h, t && t->flat, lo, hi, [&](int x, int u) { return all[(size_t)(d->h - 1 - u) * d->w + x] != 0; });
+	return shape_slot(s_shapes[k] = shape_add(s));
+}
+uint32_t scene_no() { static uint32_t no; return ++no; }
+
+// ---------------------------------------------------------------- the ground
+static std::shared_ptr<MapData> s_map;
+static uint64_t s_map_hash;
+static int s_terrain = 0x504, s_heroes = 0x534, s_boats = 0x3bc, s_foam = 0x3d8, s_boatflags = 0x3f4; // sprite tables in the map manager; HotA's (find_tables)
+
+static void find_tables(const char* adv) // where this version keeps them: by the names of their first sprites
+{
+	auto look = [&](const char* name, int& at_) {
+		for (int o = 0x40; o < 0x900; o += 4) {
+			const Def* d = *(Def**)(adv + o);
+			if (is_def(d) && !_strnicmp(d->name, name, 12)) { at_ = o; return; }
+		}
+		logf("no table with %s", name), at_ = 0;
+	};
+	look("dirttl.def", s_terrain), look("ah00_.def", s_heroes), look("ab01_.def", s_boats), look("abm01_.def", s_foam), look("abf01l.def", s_boatflags);
+	logf("sprite tables: ground %x, heroes %x, boats %x %x %x", s_terrain, s_heroes, s_boats, s_foam, s_boatflags);
+}
+
+static void check_map(const char* adv)
+{
+	const char* m = *(char**)(adv + 0x5c);
+	const int size = *(int*)(m + 0xd4), levels = *(uint8_t*)(m + 0xd8) ? 2 : 1;
+	const Tile* t = *(Tile**)(m + 0xd0);
+	uint64_t k = size * 2 + levels;
+	for (int i = 0, n = size * size * levels; i < n; i++) k = (k ^ *(uint64_t*)&t[i].land ^ (uint64_t)t[i].mirror << 56) * 1099511628211ull;
+	if (s_map && k == s_map_hash) return;
+	s_map_hash = k;
+	find_tables(adv);
+	auto d = std::make_shared<MapData>();
+	static uint32_t id;
+	d->id = ++id, d->w = d->h = size, d->levels = levels;
+	d->cell.resize((size_t)size * size * levels * 4);
+	// kind: 0 land, 1..4 rivers, 5.. roads
+	std::unordered_map<uint32_t, uint16_t> have;
+	auto tile = [&](int kind, int sub, int spr, int mirror) -> uint16_t {
+		const uint32_t key = kind << 16 | sub << 8 | spr;
+		auto it = have.find(key);
+		if (it == have.end()) {
+			const int o = kind == 0 ? s_terrain + sub * 4 : kind == 1 ? 0x88 + sub * 4 : 0x9c + sub * 4;
+			const Def* def = *(Def**)(adv + o);
+			std::vector<uint8_t> px;
+			uint16_t at_ = 0;
+			if (is_def(def) && spr >= 0 && spr < frames(def) && decode(def->group[0]->f[spr], px)) {
+				const DefFrame* f = def->group[0]->f[spr];
+				at_ = (uint16_t)++d->n;
+				d->px.resize((size_t)d->n * 1024);
+				uint32_t* out = &d->px[(size_t)(d->n - 1) * 1024];
+				if (!own_kind(f) || kind || !drawn_tile(def, spr, out)) for (int y = 0; y < f->h; y++)
+					for (int x = 0; x < f->w; x++) {
+						const int p = px[(size_t)y * f->w + x], X = f->x + x, Y = f->y + y;
+						if ((kind && p < 8) || X < 0 || Y < 0 || X > 31 || Y > 31) continue;
+						int a = LIQ_NONE; // the ranges the palette animation turns, and the sea's main colour (228)
+						if (kind == 0 && sub == T_WATER && ((p >= 228 && p <= 240) || (p >= 242 && p <= 254))) a = LIQ_WATER;
+						if (kind == 0 && sub == T_LAVA && p >= 246 && p <= 254) a = LIQ_LAVA;
+						if (kind == 1 && sub == 1 && p >= 183 && p <= 200) a = LIQ_WATER;
+						if (kind == 1 && sub == 2) a = LIQ_ICE;
+						if (kind == 1 && sub == 3 && ((p >= 183 && p <= 188) || (p >= 228 && p <= 245))) a = LIQ_MUD;
+						if (kind == 1 && sub == 4 && p >= 240 && p <= 248) a = LIQ_LAVA;
+						out[Y * 32 + X] = (colour(def, p) & 0xffffff) | (uint32_t)a << 24;
+					}
+			}
+			it = have.emplace(key, at_).first;
+		}
+		return it->second ? it->second | (mirror & 3) << 14 : 0;
+	};
+	for (int i = 0, n = size * size * levels; i < n; i++) {
+		uint16_t* c = &d->cell[(size_t)i * 4];
+		c[0] = tile(0, t[i].land, t[i].lspr, t[i].mirror);
+		c[1] = t[i].river > 0 ? tile(1, t[i].river, t[i].rspr, t[i].mirror >> 2) : 0;
+		c[2] = t[i].road > 0 ? tile(2, t[i].road, t[i].dspr, t[i].mirror >> 4) : 0;
+		c[3] = t[i].land;
+	}
+	const double t0 = now();
+	for (int l = 0; l < levels; l++) make_land(*d, l);
+	logf("map %u: %d x %d, %d levels, %d ground tiles, surface made in %.0f ms", d->id, size, size, levels, d->n, (now() - t0) * 1000);
+	s_map = d;
+}
+
+// ---------------------------------------------------------------- everything in sight
+struct Key { int flat, y, late, x; uint32_t i; };
+static bool operator<(const Key& a, const Key& b)
+{
+	if (a.flat != b.flat) return a.flat > b.flat;
+	if (a.y != b.y) return a.y < b.y;
+	if (a.late != b.late) return a.late < b.late;
+	return a.x != b.x ? a.x < b.x : a.i < b.i;
+}
+
+static std::shared_ptr<World> gather(const char* adv, int X, int Y, int Z)
+{
+	auto w = std::make_shared<World>();
+	const uint32_t no = scene_no();
+	w->no = no, w->t = now(), w->map = s_map, w->z = Z;
+	const MapData& map = *s_map;
+	const short* r = (short*)(*(char**)(*(char**)(adv + 0x44) + 0x50) + 0x18); // the map's rectangle in the interface
+	w->rx = r[0], w->ry = r[1], w->rw = r[2], w->rh = r[3];
+	const int fx = *(int*)(adv + 0xf4), fy = *(int*)(adv + 0xf8); // scrolled by this much inside a tile
+	w->cx = X * 32.f - fx + w->rx + w->rw / 2.f, w->cy = Y * 32.f - fy + w->rh / 2.f;
+	w->day = *(uint16_t*)(MAINP + 0x1f63e);
+	const float ground = land_height(map.land[Z], w->cx, w->cy);
+	Camera cam = camera_for(w->cx, w->cy, ground, w->rw, w->rh);
+	camera_edges(cam, map.w, map.h), w->cx = cam.tx, w->cy = cam.ty;
+	int x0, y0, x1, y1;
+	camera_window(cam, x0, y0, x1, y1);
+	x0 = std::max(x0, 0), y0 = std::max(y0, 0), x1 = std::min(x1, map.w), y1 = std::min(y1, map.h);
+	w->wx = x0, w->wy = y0, w->wn = std::max(x1 - x0, 0), w->wm = std::max(y1 - y0, 0);
+
+	const char* m = *(char**)(adv + 0x5c);
+	const Type* types = *(Type**)(m + 4);
+	const Obj* objs = *(Obj**)(m + 0x14);
+	Def* const* defs = *(Def***)(m + 0x24);
+	const uint32_t nobj = (*(uint32_t*)(m + 0x18) - *(uint32_t*)(m + 0x14)) / sizeof(Obj);
+	const Tile* tiles = *(Tile**)(m + 0xd0) + (size_t)Z * map.w * map.h;
+	const uint16_t* fog = at<uint16_t*>(0x698a48) + (size_t)Z * map.w * map.h;
+	const uint8_t eye = at<uint8_t>(0x69cd08);
+	const uint32_t counter = *(uint32_t*)(adv + 0x100);
+	const char* heroes = MAINP + *(uint32_t*)0x4317ee;
+
+	w->fog.resize((size_t)map.w * map.h);
+	for (size_t i = 0; i < w->fog.size(); i++) w->fog[i] = (uint8_t)fog[i] & eye ? 0 : 255;
+
+	std::vector<Spr> list;
+	std::vector<Key> order;
+	auto put = [&](const Def* d, int g, int f, int flag, const Type* t, float x, float y, int fxs, int type, uint32_t uid, Key k, const Def* body = nullptr) {
+		if (!is_def(d) || !frames(d, g)) return;
+		const Img* i = image(d, g, f % frames(d, g), flag);
+		if (!i->w) return;
+		bool known = false; // (nothing of it explored: not there, not even its shadow)
+		for (int ty = (int)floorf((y - i->oy - i->h) / 32); ty <= (int)floorf((y - i->oy - 1) / 32) && !known; ty++)
+			for (int tx = (int)floorf((x + i->ox) / 32); tx <= (int)floorf((x + i->ox + i->w - 1) / 32) && !known; tx++)
+				known = tx >= 0 && ty >= 0 && tx < map.w && ty < map.h && !w->fog[(size_t)ty * map.w + tx];
+		if (!known) return;
+		Spr s = { x, y, i->u, i->v, i->w, i->h, i->ox, i->oy, i->layer, (uint8_t)fxs, (uint16_t)shape_for(is_def(body) && frames(body, g) ? body : d, g, t), (uint16_t)type, uid, i->ex, i->ey, i->emit, i->glow, x + d->w / 2.f };
+		s.ay = y - s_shape[s.shape].foot;
+		k.i = (uint32_t)list.size();
+		list.push_back(s), order.push_back(k);
+	};
+	// a hero, and what it sits on; its feet: the tile's lower edge. (x, y: map pixels of the tile)
+	auto hero = [&](int id, float x, float y, int face, int walk, bool active) {
+		const char* h = heroes + id * 0x492;
+		const int owner = *(uint8_t*)(h + 0x22), cls = *(int*)(h + 0x30);
+		if (owner > 7) return;
+		static const uint8_t GROUP[8] = { 0, 1, 2, 3, 4, 3, 2, 1 };
+		const bool mirror = face > 4;
+		const int g = GROUP[face & 7] + (walk >= 0 ? 5 : 0), f = walk >= 0 ? walk : 0;
+		const Key k = { 0, (int)floorf(y / 32), 2, (int)floorf(x / 32), 0 };
+		const int fxs = FX_HERO | (active ? FX_ACTIVE : 0);
+		const uint32_t uid = 0x10000 + id * 4;
+		const size_t from = list.size();
+		if (*(uint32_t*)(h + 0x105) & 0x40000) {
+			const char* q = *(char**)(MAINP + *(uint32_t*)0x4ce5c5);
+			const char* e = *(char**)(MAINP + *(uint32_t*)0x4ce5c5 + 4);
+			for (; q < e; q += 0x28)
+				if (q[0x18] && *(int*)(q + 0x20) == id && q[0x24]) break;
+			const int kind = q < e ? q[0x1a] : 0;
+			if (s_foam && walk >= 0) put(*(Def**)(adv + s_foam + kind * 4), g, counter + f, -2, nullptr, x - 32, y + 32, fxs | FX_FLAT, 8, uid + 2, { 0, k.y, 1, k.x, 0 }, s_boats ? *(Def**)(adv + s_boats + kind * 4) : nullptr);
+			if (s_boatflags) put(*(Def**)(adv + s_boatflags + (kind * 8 + owner) * 4), g, counter + f, owner, nullptr, x - 32, y + 32, fxs, 8, uid + 1, k, s_boats ? *(Def**)(adv + s_boats + kind * 4) : nullptr);
+			if (s_boats) put(*(Def**)(adv + s_boats + kind * 4), g, f, owner, nullptr, x - 32, y + 32, fxs, 8, uid, k);
+		} else {
+			const int sex = *(int*)(at<char*>(0x67dce8) + id * 0x5c) & 1;
+			const Def* body = s_heroes ? *(Def**)(adv + s_heroes + (cls * 2 + sex) * 4) : nullptr;
+			put(*(Def**)(adv + 0x16c + owner * 4), g, counter + f, owner, nullptr, x - 32, y + 32, fxs, 0x22, uid + 1, k, body);
+			put(body, g, f, owner, nullptr, x - 32, y + 32, fxs, 0x22, uid, k);
+		}
+		if (mirror) for (size_t i = from; i < list.size(); i++) list[i].fx |= 128;
+	};
+	static std::vector<uint32_t> seen;
+	seen.resize(nobj);
+	for (int y = y0; y < y1; y++)
+		for (int x = x0; x < x1; x++) {
+			const Tile& t = tiles[(size_t)y * map.w + x];
+			for (const uint16_t* q = t.a; q && q < t.b; q += 2) {
+				const uint32_t i = *q;
+				if (i >= nobj || seen[i] == no) continue;
+				seen[i] = no;
+				const Obj& o = objs[i];
+				const Type& ty = types[o.type];
+				const Def* d = defs[o.type];
+				if (!is_def(d)) continue;
+				int flag = (ty.type == 147 || ty.type == 161) && tiles[(size_t)o.y * map.w + o.x].land == T_WATER ? -3 : ty.type == 143 || ty.type == 126 || (ty.type >= 109 && ty.type <= 111) ? -4 : -2; // (mouth, lake, water wheel, watering hole, whirlpool)
+				switch (ty.type) {
+				case 0x11: case 0x14: case 0x21: case 0x2a: case 0x35: case 0x4d: case 0x57: case 0x62: {
+					int ex = -1, ey = -1;
+					((void(__thiscall*)(const Obj*, int*, int*))0x4ff280)(&o, &ex, &ey);
+					flag = ex >= 0 && ey >= 0 && ex < map.w && ey < map.h ? ((int(__fastcall*)(const Tile*))0x40fc80)(&tiles[(size_t)ey * map.w + ex]) : -1;
+				}
+				}
+				const int n = std::max(frames(d), 1);
+				const int f = i == *(uint32_t*)(adv + 0x218) ? *(int*)(adv + 0x220) + *(int*)(adv + 0x21c) * 2 : (int)((o.anim + counter) % n);
+				put(d, 0, f, flag, &ty, (o.x + 1 - ty.w) * 32.f, (o.y + 1) * 32.f, (ty.flat ? FX_FLAT : 0) | (glowing(ty) ? FX_GLOW : 0) | (lamps(ty.type) ? FX_LAMP : 0), ty.type, 0x20000 + i, { ty.flat != 0, o.y, ty.visit[0] || ty.visit[1] ? 1 : 0, o.x, 0 });
+			}
+			if ((t.what == 0x22 || t.what == 8) && t.flags & 0x10 && t.setup != -1) {
+				if (t.what == 0x22) hero(t.setup, x * 32.f, y * 32.f, *(uint8_t*)(heroes + t.setup * 0x492 + 0x47), -1, false);
+				else if (s_boats) {
+					const char* b = *(char**)(MAINP + *(uint32_t*)0x4ce5c5) + t.setup * 0x28;
+					static const uint8_t GROUP[8] = { 0, 1, 2, 3, 4, 3, 2, 1 };
+					const int face = b[0x1b] & 7;
+					put(*(Def**)(adv + s_boats + b[0x1a] * 4), GROUP[face], 0, -1, nullptr, x * 32.f - 32, y * 32.f + 32, face > 4 ? 128 : 0, 8, 0, { 0, y, 2, x, 0 });
+				}
+			}
+		}
+	const int id = *(int*)(PLAYER + 4);
+	if (adv[0x1ec] && id != -1 && at<int>(0x698a10) && !at<int>(0x698448)) { // the selected one: in the middle of the view
+		w->hero = true;
+		w->hx = X * 32.f - fx + w->rw / 64 * 32.f, w->hy = Y * 32.f - fy + w->rh / 64 * 32.f;
+		const int g = *(int*)(adv + 0x1fc);
+		hero(id, w->hx, w->hy, *(uint8_t*)(heroes + id * 0x492 + 0x47), g >= 5 ? *(int*)(adv + 0x200) : -1, true);
+	}
+	std::sort(order.begin(), order.end());
+	w->spr.reserve(list.size() + 64);
+	for (const Key& k : order) w->spr.push_back(list[k.i]), (k.flat ? w->flats : w->stands)++;
+	if (*(int*)(adv + 0x4c)) {
+		const uint16_t* path = *(uint16_t**)(adv + 0x48) + (size_t)Z * map.w * map.h;
+		const Def* d = *(Def**)(adv + 0xb0);
+		for (int y = y0; is_def(d) && y < y1; y++)
+			for (int x = x0; x < x1; x++)
+				if (const int p = path[(size_t)y * map.w + x]; p && p <= frames(d)) {
+					const Img* i = image(d, 0, p - 1, -2);
+					if (i->w) w->spr.push_back({ x * 32.f, y * 32.f + 32, i->u, i->v, i->w, i->h, i->ox, i->oy, i->layer, FX_FLAT | FX_PATH, 0xffff, 0, 0, 0, 0, 0, 0 });
+				}
+	}
+	return w;
+}
+
+bool scene_hit(const World& w, const Camera& c, float u, float v, float& x, float& y)
+{
+	const Land& l = w.map->land[w.z];
+	for (size_t i = w.spr.size(); i-- > (size_t)w.flats;) { // the nearest first
+		const Spr& s = w.spr[i];
+		if (s.fx & (FX_FLAT | FX_PATH) || s.shape >= MAX_SHAPES) continue;
+		const Shape& q = s_shape[s.shape];
+		float px, up, far_;
+		if (!camera_on_thing(c, s.ax, s.ay, land_height(l, s.ax, s.ay), u, v, px, up, far_)) continue;
+		px += s.ax - s.x, up += s.y - s.ay;
+		const int X = (int)floorf(s.fx & 128 ? q.w - px : px) - s.ox, U = (int)floorf(up) - s.oy;
+		if (X < 0 || U < 0 || X >= s.w || U >= s.h) continue;
+		const auto m = s_masks.find(pic_key(s.u, s.v, s.layer));
+		if (m == s_masks.end() || m->second.size() != (size_t)s.w * s.h || !m->second[(size_t)(s.h - 1 - U) * s.w + X]) continue;
+		x = s.x + px, y = s.y - up;
+		const int tx = (int)floorf(x / 32), ty = (int)floorf(y / 32);
+		return tx >= 0 && ty >= 0 && tx < w.map->w && ty < w.map->h && !w.fog[(size_t)ty * w.map->w + tx];
+	}
+	return false;
+}
+
+// ---------------------------------------------------------------- in place of the game's painter
+typedef void(__thiscall* draw_t)(char*, int, int, int, int, int);
+static draw_t o_draw;
+static void tick() { ((void(*)())0x4edb20)(); } // the game's timers, the palettes'
+static bool ready(const char* adv)
+{
+	return adv && *(char**)(adv + 0x44) && *(char**)(adv + 0x5c) && MAINP && PLAYER && at<void*>(0x698a48) && *(void**)(*(char**)(adv + 0x5c) + 0xd0);
+}
+static void __fastcall h_draw(char* adv, int, int X, int Y, int Z, int forced, int panel)
+{
+	static bool ours; // drew the last one: the original only repaints what it thinks has changed, so all of it then
+	if (!cfg.on || at<int>(0x698a44) || at<int>(0x699588) || !ready(adv)) { // (the puzzle map: a flat picture)
+		if (ours) o_draw(adv, X + 1, Y + 1, Z, 1, panel), forced = 1;
+		ours = false;
+		o_draw(adv, X, Y, Z, forced, panel);
+		return;
+	}
+	tick();
+	if (!(forced & 255) && !at<int>(0x698a10)) { if (!at<int>(0x69959c)) return; }
+	if (at<int>(0x69959c)) {
+		const char* p = ((char*(__fastcall*)(void*))0x553ba0)(at<void*>(0x69d858));
+		if (p && p[4] && !at<uint8_t>(0x696a54)) return;
+	}
+	ours = true;
+	*(int*)(adv + 0x208) = 0;
+	if (*(int*)(PLAYER + 4) == -1) adv[0x1ec] = 0;
+	const double t0 = now();
+	check_map(adv);
+	auto w = gather(adv, X, Y, Z);
+	const char* s = SCREEN;
+	const int sw = *(int*)(s + 0x24), sh = *(int*)(s + 0x28), pitch = *(int*)(s + 0x2c);
+	char* px = *(char**)(s + 0x30);
+	for (int y = std::max(w->ry, 0); y < std::min(w->ry + w->rh, sh); y++) {
+		uint32_t* p = (uint32_t*)(px + y * pitch);
+		std::fill(p + std::max(w->rx, 0), p + std::min(w->rx + w->rw, sw), KEY);
+	}
+	((void(__fastcall*)(char*))0x40f250)(adv); // the corners of the map's frame
+	{ std::lock_guard<std::mutex> l(s_mx); s_world = w; }
+	if (g_test) { static double sum; static int n; if (sum += now() - t0, ++n == 100) logf("100 drawings of the map: %.2f ms each", sum * 10), sum = n = 0; }
+	tick();
+	char* dlg = *(char**)(adv + 0x44);
+	((void(__thiscall*)(int, void*, int, int))0x554100)(0x69d800, *(void**)(dlg + 0x54), 1, 0x14); // the messages
+	((void(__thiscall*)(char*, int))0x403f20)(dlg, 0);
+	if (panel & 255) ((void(__thiscall*)(char*, int, int, int))0x415d40)(adv, 0, 1, 1);
+}
+
+void scene_publish(std::shared_ptr<World> w) { std::lock_guard<std::mutex> l(s_mx); s_world = std::move(w); }
+void record_picture(const uint32_t* px, int w, int h, int pitch)
+{
+	bool map = false;
+	static std::shared_ptr<World> before; // the battle
+	if (const bool fight = battle_on(); fight || town_on()) {
+		static std::vector<uint32_t> p;
+		p.resize((size_t)w * h);
+		for (int y = 0; y < h; y++) memcpy(&p[(size_t)y * w], (const char*)px + y * pitch, w * 4);
+		if (auto l = scene_latest(); l && !l->battle && !l->town) before = l;
+		fight ? battle_picture(p, w, h) : town_picture(p, w, h);
+		std::lock_guard<std::mutex> l(s_mx);
+		const bool shown = s_world && (fight ? !!s_world->battle : !!s_world->town);
+		if (s_pw != w || s_ph != h || s_pmap != shown || s_pic != p) s_pic.swap(p), s_pno++; // (often nothing changed)
+		s_pw = w, s_ph = h, s_pmap = shown, g_battle_shown = fight && shown, g_town_shown = !fight && shown;
+		g_map_shown = false;
+		return;
+	}
+	if (g_battle_shown || g_town_shown) { g_battle_shown = g_town_shown = false; if (before) scene_publish(before); }
+	{
+		std::lock_guard<std::mutex> l(s_mx);
+		s_pic.resize((size_t)w * h);
+		for (int y = 0; y < h; y++) memcpy(&s_pic[(size_t)y * w], (const char*)px + y * pitch, w * 4);
+		if (s_world) {
+			const World& o = *s_world;
+			for (int y = o.ry + 4; y < std::min(o.ry + o.rh, h) && !map; y += 9)
+				for (int x = o.rx + 4; x < std::min(o.rx + o.rw, w); x += 7) if (const uint32_t c = s_pic[(size_t)y * w + x] & 0xffffff; !(c & 0xff00) && (c & 255) == c >> 16 && (c & 255) > 48) { map = true; break; } // (dimmed behind a town)
+		}
+		s_pw = w, s_ph = h, s_pmap = map, s_pno++;
+	}
+	g_map_shown = map;
+}
+
+bool picture_is_map(float x, float y) // nothing of the interface there
+{
+	std::lock_guard<std::mutex> l(s_mx);
+	const int X = (int)(x * s_pw), Y = (int)(y * s_ph);
+	return X >= 0 && Y >= 0 && X < s_pw && Y < s_ph && s_pmap && (s_pic[(size_t)Y * s_pw + X] & 0xffffff) == KEY;
+}
+
+// The functions of the game's that are called here begin as they did in HotA 1.8.1, or with another mod's jump
+static bool known()
+{
+	static const uint32_t F[][2] = { { 0x403f20, 0x56ec8b55 }, { 0x40de10, 0x83ec8b55 }, { 0x40e2c0, 0x83ec8b55 }, { 0x40f250, 0x8bf18b56 }, { 0x40f350, 0x83ec8b55 }, { 0x40fc80, 0x8b1e518b }, { 0x415d40, 0x56ec8b55 },
+		{ 0x47b610, 0x8bec8b55 }, { 0x47b6e0, 0x8bec8b55 }, { 0x47b870, 0x8bec8b55 }, { 0x4edb20, 0x6995c8a1 }, { 0x4ff280, 0x83ec8b55 }, { 0x553ba0, 0x00f0818b }, { 0x554100, 0x51ec8b55 } };
+	bool ok = !getenv("H3HD_STRANGER"); // (a test: a game I don't know)
+	for (auto& f : F) if (IsBadReadPtr((void*)f[0], 4) || (at<uint32_t>(f[0]) != f[1] && at<uint8_t>(f[0]) != 0xe9)) logf("%x is not as I know it: %08x", f[0], IsBadReadPtr((void*)f[0], 4) ? 0 : at<uint32_t>(f[0])), ok = false;
+	return ok;
+}
+bool record_init()
+{
+	if (!known() || !(o_draw = (draw_t)hook_over(0x40f350, h_draw))) { logf("this isn't the game I know (HotA 1.8.1): its own picture stays"); return false; } // (over HD Mod's painter)
+	logf("map painter: %p, was %p", h_draw, o_draw);
+	battle_init();
+	return true;
+}

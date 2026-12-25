@@ -1,0 +1,30 @@
+// h3hd: a ddraw.dll for Heroes of Might and Magic III HotA (with HD Mod) that draws the adventure map in 3D on the GPU.
+// The game keeps running its own code; what it draws is recorded or read from its memory and rendered with OpenGL 4.6.
+#pragma once
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+void logf(const char* fmt, ...);
+#define LOGONCE(...) do { static int n_ = 0; if (n_++ < 3) logf(__VA_ARGS__); } while (0)
+
+extern std::string g_dir;  // the game's folder, with the trailing backslash
+extern bool g_test;        // H3HD_TEST: on a desktop nobody sees, no sound, network or mouse; a pipe takes commands (test.cpp)
+extern HWND g_hwnd;
+
+// the game's memory (fixed base 0x400000, the layout of Shadow of Death 3.2)
+template <class T> inline T& at(uint32_t a) { return *(T*)a; }
+
+// hook.cpp
+bool patch(uint32_t addr, const void* bytes, size_t n);
+void* hook(uint32_t addr, void* to, int len);   // jmp at addr, returns the way back in (its first len bytes, moved)
+void* hook_over(uint32_t addr, void* to);       // the same, also over another mod's jump; null: unknown code
+void iat(uint32_t slot, void* to, void** old);  // an import of the game's
+
+// test.cpp
+void test_init();
+void test_frame(const uint32_t* px, int w, int h); // a picture is on the screen

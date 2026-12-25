@@ -1,0 +1,199 @@
+# Heroes III HD-2D
+
+**A modern renderer for _Heroes of Might and Magic III_ with _Horn of the Abyss_: the adventure map, the battles and all twelve towns as
+living 3D scenes, with sunlight, real shadows, moving water, ray tracing and DLSS. The art stays exactly what it always was.**
+
+<p align="center">
+  <img src="docs/media/hero.webp" alt="Flying over islands, a snowy Tower town, a lava land, a Fortress town lit by fires and a battle on lava" width="820">
+</p>
+
+<p align="center">
+  <b><a href="https://github.com/flamacore/heroes3-hd2d/releases/latest/download/heroes3-hd2d-setup.exe">⬇ Download the installer</a></b><br>
+  <sub>One small file. It finds your game, and takes everything out again if you change your mind.</sub>
+</p>
+
+## ❤️ Thank you, HotA Crew
+
+This would not exist without the **[HotA Crew](https://h3hota.com)**. For well over a decade they have kept a game from
+1999 growing: Cove, Factory and Bulwark, three whole towns that look as if they had been on the original disc, along with new campaigns,
+heroes, creatures and lands, an online lobby, and patch after patch of careful fixes and balance work. All of it for free, and all of it with
+real respect for the original. If so many people are still playing _Heroes III_ today, a great deal of that is thanks to them.
+
+Everything on this page that wasn't in the original game, the Bulwark town first of all, is their work. This project only shines a light on it.
+
+- 🌊 **Get Horn of the Abyss:** [h3hota.com](https://h3hota.com/en/download) · [Discord](https://discordapp.com/invite/mvKnkVp) · [Mod DB](https://www.moddb.com/mods/horn-of-the-abyss)
+- 🖥️ Thanks as well to **Alexander Barinov (baratorch)** for [HD Mod](https://sites.google.com/site/heroes3hd/eng), which brought the game to
+  modern screens and which this renderer builds on.
+
+<sub>This is an independent fan project. It is not made, endorsed or supported by the HotA Crew or by HD Mod's author, so please bring its bugs
+[here](https://github.com/flamacore/heroes3-hd2d/issues), not to them. None of their files are in this repository or its downloads. The HotA Crew
+doesn't take donations: the Sponsor button on this page is for this renderer only.</sub>
+
+## What it does
+
+The game still runs its own engine: the rules, the AI, the maps, your saves. This `ddraw.dll` listens in while the game draws its flat picture,
+and draws the scene again on OpenGL 4.6 in 3D. There is no replacement art and no AI upscaling. Everything is made from what the game
+already has.
+
+- 🗺️ **The adventure map in perspective:** hills of trees and rocks with real shadows, lava that glows, camp fires that light their
+  surroundings. Zoom with the mouse wheel.
+- 🌫️ **A fog of war worth the name:** the unexplored world lies under slow, rolling smoke.
+- 🌊 **A living sea:** waves, foam, clear shallows, and boats and islands mirrored in the water.
+- ⚔️ **Battles in a real field:** trees, rocks and cliffs all around, for every kind of ground. Turn the view with the middle mouse button.
+- 🏰 **Sieges with real castles:** walls, towers, gate and moat in 3D, in the style of each town, and they break as the siege goes on.
+- 🏘️ **All twelve towns, full screen:** depth, sunlight, water, smoke, snow and birds, Cove, Factory and Bulwark included. Late in the week
+  evening comes, and the windows light up.
+- 🌙 **Day and night as you like:** the sun moves with the days of the week. Pull it down to 0, and only fires, lamps and magic light the world.
+- 💡 **Ray tracing (optional, DXR 1.1):** traced shadows, ambient occlusion, bounced light and reflections in the water.
+- 🟩 **NVIDIA DLSS (optional):** DLAA and upscaling. The installer can fetch it for you.
+- 🎚️ **Live settings (Ctrl+O)**, and **Ctrl+Shift+O** switches between the old and the new picture at any time.
+
+### Before & after
+
+<p align="center">
+  <img src="docs/media/before-after.webp" width="820" alt="Islands, lava, snow and rough land, each with HD off and then on">
+  <br><sub>Played live, with the HD switch (Ctrl+Shift+O).</sub>
+</p>
+
+| Fortress, lit by its fires | Bulwark under its northern lights |
+|:---:|:---:|
+| <img src="docs/media/town.webp" width="400" alt="A swamp town with fires burning, its buildings glowing under the mouse"> | <img src="docs/media/bulwark.webp" width="400" alt="A frozen town at night, northern lights moving and snow falling"> |
+| **Turning and zooming a battle** | **A spell lights the field** |
+| <img src="docs/media/battle.webp" width="400" alt="A battle on lava ground, the camera turning around it"> | <img src="docs/media/spell.webp" width="400" alt="Angels on a meadow under a rain of burning light"> |
+
+<p align="center">
+  <img src="docs/media/fog.webp" width="400" alt="Rolling grey smoke around a small explored land with a town">
+  <br><sub>The unexplored world.</sub>
+</p>
+
+## Scene by scene
+
+| Scene | HD off | HD on |
+|---|:---:|:---:|
+| **Castle** | <img src="docs/media/fx-castle-off.webp" width="360" alt="Castle, as the game draws it"> | <img src="docs/media/fx-castle-on.webp" width="360" alt="Castle, full screen in 3D"> |
+| **Bulwark** (HotA) | <img src="docs/media/fx-bulwark-off.webp" width="360" alt="Bulwark, as the game draws it"> | <img src="docs/media/fx-bulwark-on.webp" width="360" alt="Bulwark, full screen in 3D"> |
+| **Battle** | <img src="docs/media/fx-battle-off.webp" width="360" alt="A battle, as the game draws it"> | <img src="docs/media/fx-battle-on.webp" width="360" alt="The same battle in a real field"> |
+| **Siege** | <img src="docs/media/fx-siege-off.webp" width="360" alt="A siege, as the game draws it"> | <img src="docs/media/fx-siege-on.webp" width="360" alt="The same siege with a castle in 3D"> |
+| **Sea** | <img src="docs/media/fx-sea-off.webp" width="360" alt="Islands, as the game draws them"> | <img src="docs/media/fx-sea-on.webp" width="360" alt="The same islands in a moving sea"> |
+| **Lava** | <img src="docs/media/fx-lava-off.webp" width="360" alt="Lava land, as the game draws it"> | <img src="docs/media/fx-lava-on.webp" width="360" alt="The same land lit by its lava"> |
+
+<sub>The town, battle and siege pairs, the Bulwark clip and the smoke use the standard settings with DLSS. Everything else was filmed in play at
+2560×1440 with tuned light settings and ray tracing; parts of it also have the unofficial DLSS 5 on (see below).</sub>
+
+---
+
+## Installation
+
+You need Heroes III with **[Horn of the Abyss](https://h3hota.com/en/download)** and HD Mod: if your game folder has `h3hota HD.exe` in it, you
+are ready.
+
+1. **Download [heroes3-hd2d-setup.exe](https://github.com/flamacore/heroes3-hd2d/releases/latest/download/heroes3-hd2d-setup.exe)** and start it.
+2. **Click Install.** It finds the game by itself. On an RTX card it also offers to get DLSS from NVIDIA.
+3. **Play** the way you always do.
+
+**Windows may say "Windows protected your PC"**, because the file isn't signed: certificates cost money every year, and this is a free hobby
+project. Click *More info*, then *Run anyway*. If you'd rather not, `heroes3-hd2d-manual.zip` on the
+[release page](https://github.com/flamacore/heroes3-hd2d/releases/latest) has the same files and the steps to do it by hand, and all of the
+source code is here.
+
+**What it changes:** it puts three files into the game folder and switches HD Mod to its 32-bit DirectDraw mode. Saves, maps and the game's own files
+are not touched.
+
+**Update:** run the new installer over the old version. **Remove:** run it again and click *Remove*.
+
+## Requirements
+
+| | |
+|---|---|
+| **Game** | Heroes III Complete (or Shadow of Death) with Horn of the Abyss and HD Mod. Made and tested with HotA 1.8.1. If a HotA update changes the parts of the game it depends on, it keeps out of the way and you see the game's own picture until there is a new version here. Ubisoft's _HD Edition_ on Steam doesn't work, because it can't run HotA. |
+| **GPU** | OpenGL 4.6. Ray tracing needs DirectX Raytracing 1.1 (NVIDIA RTX 20 series or later, AMD RX 6000 or later, Intel Arc). DLSS needs an NVIDIA RTX GPU. Developed on an RTX 4080 SUPER; **other cards are untested**, so please report how it goes. |
+| **OS** | Windows 10 or 11, 64-bit. |
+
+## Controls
+
+| Keys | What it does |
+|---|---|
+| **Ctrl+O** | Settings (Esc or Ctrl+O closes them) |
+| **Ctrl+Shift+O** | HD off and on, to compare with the original picture |
+| **Mouse wheel** | Zoom, on the map and in battles |
+| **Middle mouse button** | Turns the view in battles; twice puts it back |
+| **F11** | Screenshot into the game's `Screenshots` folder |
+
+Everything else is the game's own.
+
+## Settings
+
+Everything is in the menu (**Ctrl+O**) and applies at once.
+
+<p align="center">
+  <img src="docs/media/settings-menu.webp" width="620" alt="The settings menu over an island map, its Light and shadow tab open">
+</p>
+
+| Tab | What you can change |
+|---|---|
+| Picture | HD on/off, v-sync, 3D resolution, DLSS, DLSS 5, TAA, sharpening, smooth motion |
+| Camera | angle, field of view, zoom, height of things |
+| Battles | 3D on/off, angle, field of view, zoom, height of things, hexagons, grass |
+| Towns | 3D on/off, camera movement, evening, sun direction, birds and snow, smoke and mist |
+| Ray tracing | on/off, traced shadows and ambient occlusion, bounced light, water reflections, rays per pixel, resolution |
+| DLSS 5 | strength, colour, style, model preset and more |
+| Light and shadow | sunlight, sky light, sun height and direction, shadows, ambient occlusion, fire and magic light, relief |
+| Ground and water | ground detail, waves, foam, water clarity, reflections |
+| Atmosphere | exposure, contrast, saturation, bloom, sun shafts, haze, the smoke over the unexplored, depth of field |
+
+Don't like one of them in 3D? *Battles in 3D* and *Towns in 3D* turn off separately. Every key of `h3hd.ini` and its default is listed in
+[docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md#the-ini-file).
+
+**Performance:** an RTX 4080 SUPER ran the map at about 115 frames a second at 2560×1440 with ray tracing on. If it is slow, turn off *Ray tracing*
+first, then lower *3D resolution* or pick a faster DLSS mode.
+
+<details>
+<summary><b>DLSS 5 (unofficial)</b></summary>
+
+If you have NVIDIA's `nvngx_dlssnr.dll` from the DLSS 5 tool you use, put it in the game folder and switch *DLSS 5 neural rendering* on under
+*Picture*. It isn't included here and the installer doesn't fetch it.
+</details>
+
+## Known limitations
+
+- **Online play is untested.** It only changes the picture, but please leave it out of ranked and tournament games, where the rules may not allow
+  such tools.
+- **Sprites are still sprites:** creatures, heroes and buildings are the game's own pictures standing in the scene. Very close up you see the
+  original pixels.
+- **Towns have a fixed view.** They are paintings with depth, so the camera moves in them only a little.
+- **Tested with HotA 1.8.1 and one HD Mod version.** Plain Shadow of Death, WoG and ERA are not supported.
+- **If you pick another graphics mode in HD Mod's launcher,** this renderer stays off. Run the installer again to bring it back.
+
+## 🚩 Bug and crash reports
+
+Open a [GitHub issue](https://github.com/flamacore/heroes3-hd2d/issues) with your GPU, what you were doing, and a screenshot (F11), and attach
+`h3hd.log`, `h3rt.log` and `h3hd.ini` from the game folder. The logs contain the path of your game folder, which can include your Windows user
+name: change it if you don't want it public.
+
+## How it works
+
+`ddraw.dll` stands in for DirectDraw and hooks the game's drawing functions, over HotA's and HD Mod's own changes. While the game draws, every
+picture is recorded with its place in the world, and the renderer builds the scene from that. The mouse goes the other way: a ray from your
+cursor finds the spot in the scene, and the game is handed the pixel that means the same place in its own flat view.
+
+More detail and every ini key: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md). To build it yourself (Visual Studio 2022, and the DLSS SDK for the
+helper): [docs/BUILDING.md](docs/BUILDING.md).
+
+## Credits & legal
+
+- **[Horn of the Abyss](https://h3hota.com)** is the work of the HotA Crew. **[HD Mod](https://sites.google.com/site/heroes3hd/eng)** is the work of
+  Alexander Barinov. _Heroes of Might and Magic III_ was made by New World Computing and published by The 3DO Company in 1999.
+- Renderer made by flamacore. The same treatment, for other games: [Median XL HD-2D](https://github.com/flamacore/d2gl-mxl-hd),
+  [Red Alert 2 HD-2D](https://github.com/flamacore/redalert2-recomp-hd), [Cossacks HD](https://github.com/flamacore/cossacks-hd),
+  [Populous: The Beginning HD](https://github.com/flamacore/poptb-hd), [Unreal Tournament RTX](https://github.com/flamacore/ut-rtx),
+  [Space Cadet HD](https://github.com/flamacore/space-cadet-hd), [tpw-rtx](https://github.com/flamacore/tpw-rtx).
+- [Dear ImGui](https://github.com/ocornut/imgui) (Omar Cornut), [GLEW](https://github.com/nigels-com/glew), [stb](https://github.com/nothings/stb)
+  (Sean Barrett), and [H3API](https://github.com/RoseKavalier/H3API) (RoseKavalier) for documenting the game's structures. Techniques the code
+  follows are credited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- **NVIDIA DLSS:** `h3rt.exe` uses the NVIDIA DLSS / NGX SDK. NVIDIA, DLSS and RTX are trademarks of NVIDIA Corporation; NVIDIA's DLLs are not
+  distributed here.
+
+This project is not affiliated with or endorsed by Ubisoft, the HotA Crew or HD Mod's author. _Heroes of Might and Magic_ is a trademark of Ubisoft
+Entertainment. You need your own copy of the game; no game files are distributed here. The pictures on this page are screenshots of the game.
+
+The source code is under the [MIT licence](LICENSE). Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

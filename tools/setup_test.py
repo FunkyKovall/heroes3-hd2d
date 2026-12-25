@@ -1,0 +1,78 @@
+# The installer on made-up game folders, without a window: python tools/setup_test.py
+import hashlib, http.server, os, shutil, subprocess, sys, tempfile, threading, time
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+EXE = os.path.join(ROOT, 'dist', 'heroes3-hd2d-setup.exe')
+OURS = {'ddraw.dll': 'build/ddraw.dll', 'h3rt.exe': 'helper/bin/h3rt.exe', 'h3rt_nvngx.dll_forwarder.dll': 'helper/bin/h3rt_nvngx.dll_forwarder.dll'}
+SET = os.path.join('_HD3_Data', 'Settings')
+TEXT = '<Lang> = 1\r\n<Graphics.v2.Mode> = %s\r\n<Name> = J\xfcrgen \xa9\r\n'.encode('latin1')
+top = tempfile.mkdtemp(prefix='h3hd-setup-')
+n = 0
+
+def rd(*p): return open(os.path.join(*p), 'rb').read()
+def wr(b, *p): open(os.path.join(*p), 'wb').write(b)
+def run(*a):
+    r = subprocess.run([EXE, *a, '--quiet'], capture_output=True, timeout=30)
+    return r.returncode, r.stdout.decode('utf8').strip()
+def game(name, mode=b'5', ini=True, exe=True):
+    d = os.path.join(top, name); os.makedirs(os.path.join(d, SET))
+    if exe: wr(b'x', d, 'h3hota HD.exe')
+    wr(b'x', d, 'h3hota.exe')
+    wr(TEXT.replace(b'%s', b'-1'), d, SET, '#default#hota.ini')
+    if ini: wr(TEXT.replace(b'%s', mode), d, SET, 'hota.ini')
+    return d
+def all_of(d): return {os.path.relpath(os.path.join(p, f), d): rd(p, f) for p, _, fs in os.walk(d) for f in fs}
+def ours(d): return all(rd(d, f) == rd(ROOT, s) for f, s in OURS.items())
+def ok(what, c, *info):
+    global n
+    n += not c
+    print('ok  ' if c else 'BAD ', what, *([] if c else info))
+
+try:
+    d = game('Heroes 3 \u0416\u00fc\u540d (test)'); was = all_of(d)
+    r = run('--install', d + '\\')
+    ok('install: spaces, other alphabets', r[0] == 0 and ours(d) and rd(d, SET, 'hota.ini') == TEXT.replace(b'%s', b'4'), r)
+    wr(rd(d, SET, 'hota.ini') + b'<New> = 7\r\n', d, SET, 'hota.ini'); wr(b'old', d, 'h3rt.exe')
+    r = run('--install', d)
+    ok('update: the first back-up stays', r[0] == 0 and ours(d) and rd(d, SET, 'hota.ini.before-hd') == was[os.path.join(SET, 'hota.ini')] and not os.path.exists(os.path.join(d, 'ddraw.dll.before-hd')), r)
+    wr(b'l', d, 'h3hd.log'); r = run('--remove', d); was[os.path.join(SET, 'hota.ini')] += b'<New> = 7\r\n'
+    ok('remove: as before, later settings kept', r[0] == 0 and all_of(d) == was, r, sorted(set(all_of(d)) ^ set(was)))
+    ok('remove twice does nothing', run('--remove', d)[0] == 0 and all_of(d) == was)
+
+    d = game('wrapper'); wr(b'another wrapper', d, 'ddraw.dll'); was = all_of(d)
+    r = run('--install', d); ok("another program's ddraw.dll is put aside", r[0] == 0 and ours(d) and rd(d, 'ddraw.dll.before-hd') == b'another wrapper', r)
+    wr(b'came later', d, 'ddraw.dll'); r = run('--install', d); ok('... also when it came later', ours(d) and rd(d, 'ddraw.dll.before-hd') == b'came later', r)
+    run('--remove', d); ok('... and comes back', rd(d, 'ddraw.dll') == b'came later' and set(all_of(d)) == set(was))
+    run('--install', d); wr(b'not ours', d, 'ddraw.dll'); run('--remove', d); ok('remove leaves a ddraw.dll that is not ours', rd(d, 'ddraw.dll') == b'not ours')
+
+    d = game('never started', ini=False); r = run('--install', d); ok('hota.ini not there yet', r[0] == 0 and rd(d, SET, 'hota.ini') == TEXT.replace(b'%s', b'4'), r)
+    d = game('no HD Mod', exe=False); was = all_of(d); r = run('--install', d); ok('no HD Mod: refused', r[0] == 1 and 'HD_Launcher' in r[1] and all_of(d) == was, r)
+    r = run('--install', os.path.join(top, 'nowhere')); ok('no such folder: refused', r[0] == 1, r)
+    d = game('old'); wr(b'<Lang> = 1\r\n', d, SET, 'hota.ini'); was = all_of(d); r = run('--install', d); ok('HD Mod too old: refused, nothing touched', r[0] == 1 and all_of(d) == was, r)
+    d = game('empty value', b''); r = run('--install', d); ok('no value: set', rd(d, SET, 'hota.ini') == TEXT.replace(b'%s', b'4'), r)
+
+    d = game('running'); e = game('elsewhere'); was = all_of(d)
+    shutil.copy(os.path.join(os.environ['SystemRoot'], 'System32', 'PING.EXE'), os.path.join(d, 'h3hota HD.exe')); was = all_of(d)
+    p = subprocess.Popen([os.path.join(d, 'h3hota HD.exe'), '-n', '30', '127.0.0.1'], stdout=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW); time.sleep(.5)
+    r = run('--install', d); ok('the game is running: refused', p.poll() is None and r[0] == 1 and all_of(d) == was, r)
+    ok('another copy is running: fine', run('--install', e)[0] == 0 and ours(e)); p.kill(); p.wait()
+
+    d = game('locked'); run('--install', d); h = open(os.path.join(d, 'h3rt.exe'), 'rb'); r = run('--install', d); h.close(); ok('a file in use: says so, leaves no rests', r[0] == 1 and 'h3rt.exe' in r[1] and ours(d) and not [f for f in all_of(d) if f.endswith('.new')], r)
+
+    real = os.path.join(ROOT, 'run', 'nvngx_dlss.dll') # NVIDIA's, for testing only
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(s):
+            b = b'not it' * 1000 if 'bad' in s.path else rd(real)
+            s.send_response(200); s.send_header('Content-Length', len(b)); s.send_header('Cache-Control', 'no-store'); s.end_headers(); s.wfile.write(b)
+        def log_message(s, *a): pass
+    if os.path.exists(real):
+        w = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); threading.Thread(target=w.serve_forever, daemon=True).start(); u = 'http://127.0.0.1:%d/' % w.server_port
+        d = game('dlss'); r = run('--install', d, '--dlss', u + 'good.dll'); ok('DLSS: fetched', r[0] == 0 and rd(d, 'nvngx_dlss.dll') == rd(real), r)
+        run('--remove', d); ok('... and removed again', not os.path.exists(os.path.join(d, 'nvngx_dlss.dll')))
+        wr(b'my own', d, 'nvngx_dlss.dll'); r = run('--install', d, '--dlss', u + 'good2.dll'); run('--remove', d); ok("the player's own DLSS file stays", r[0] == 0 and rd(d, 'nvngx_dlss.dll') == b'my own', r)
+        d = game('dlss bad'); r = run('--install', d, '--dlss', u + 'bad.dll'); ok('DLSS: a wrong file is thrown away, the rest is in', r[0] == 2 and ours(d) and not [f for f in all_of(d) if 'nvngx_dlss' in f], r)
+        w.shutdown(); w.server_close(); d = game('dlss off'); r = run('--install', d, '--dlss', u + 'gone.dll'); ok('DLSS: no connection, the rest is in', r[0] == 2 and ours(d) and not [f for f in all_of(d) if 'nvngx_dlss' in f], r)
+    else: print('skip DLSS: no', real)
+finally:
+    shutil.rmtree(top, ignore_errors=True) # (made above)
+print('setup ->', 'ok' if not n else '%d bad' % n)
+sys.exit(n > 0)

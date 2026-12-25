@@ -1,0 +1,245 @@
+// DLL entry, log, DirectDraw as far as the game and HD Mod use it (32-bit DirectDraw mode).
+#include "gfx.h"
+#define DIRECTDRAW_VERSION 0x0700
+#include <ddraw.h>
+#include <cstdarg>
+#include <intrin.h>
+#include <algorithm>
+
+std::string g_dir;
+bool g_test;
+HWND g_hwnd;
+static FILE* g_log;
+static CRITICAL_SECTION g_logcs;
+
+void logf(const char* fmt, ...)
+{
+	if (!g_log) return;
+	EnterCriticalSection(&g_logcs);
+	va_list a;
+	va_start(a, fmt);
+	fprintf(g_log, "%7lu %5lu ", GetTickCount() % 10000000, GetCurrentThreadId());
+	vfprintf(g_log, fmt, a);
+	va_end(a);
+	fputc('\n', g_log);
+	fflush(g_log);
+	LeaveCriticalSection(&g_logcs);
+}
+static std::string guid(REFIID r)
+{
+	char b[64];
+	sprintf_s(b, "%08lx-%04x-%04x", r.Data1, r.Data2, r.Data3);
+	return b;
+}
+
+static int s_w = GetSystemMetrics(SM_CXSCREEN), s_h = GetSystemMetrics(SM_CYSCREEN), s_bpp = 32;
+static HRESULT no(const char* what) { LOGONCE("DirectDraw: %s is not supported", what); return DDERR_UNSUPPORTED; }
+
+struct Surf : IDirectDrawSurface7 {
+	LONG refs = 1;
+	int w, h, bpp, pitch;
+	bool primary;
+	DWORD key = 0;
+	void* px = nullptr;
+	HBITMAP bmp;
+	HDC dc;
+	Surf(int w, int h, int bpp, bool primary) : w(w), h(h), bpp(bpp), primary(primary)
+	{
+		struct { BITMAPINFOHEADER h; DWORD m[3]; } bi = { { sizeof(BITMAPINFOHEADER), w, -h, 1, (WORD)bpp, BI_BITFIELDS }, { 0xf800, 0x7e0, 0x1f } };
+		if (bpp == 32) bi.m[0] = 0xff0000, bi.m[1] = 0xff00, bi.m[2] = 0xff;
+		dc = CreateCompatibleDC(nullptr);
+		bmp = CreateDIBSection(dc, (BITMAPINFO*)&bi, DIB_RGB_COLORS, &px, nullptr, 0);
+		SelectObject(dc, bmp);
+		pitch = (w * bpp / 8 + 3) & ~3;
+	}
+	STDMETHODIMP QueryInterface(REFIID r, void** o) override { logf("surface: QueryInterface %s", guid(r).c_str()); AddRef(); *o = this; return DD_OK; }
+	STDMETHODIMP_(ULONG) AddRef() override { return InterlockedIncrement(&refs); }
+	STDMETHODIMP_(ULONG) Release() override { return refs > 1 ? InterlockedDecrement(&refs) : 0; }
+	STDMETHODIMP AddAttachedSurface(LPDIRECTDRAWSURFACE7) override { return no("AddAttachedSurface"); }
+	STDMETHODIMP AddOverlayDirtyRect(LPRECT) override { return no("AddOverlayDirtyRect"); }
+	STDMETHODIMP Blt(LPRECT d, LPDIRECTDRAWSURFACE7 src, LPRECT s, DWORD f, LPDDBLTFX fx) override
+	{
+		LOGONCE("Blt %s flags %lx from %p to %ld,%ld %ldx%ld", primary ? "(screen)" : "", f, src, d ? d->left : 0, d ? d->top : 0, d ? d->right - d->left : w, d ? d->bottom - d->top : h);
+		RECT D = d ? *d : RECT{ 0, 0, w, h };
+		if (f & DDBLT_COLORFILL) { HBRUSH b = CreateSolidBrush(fx ? fx->dwFillColor : 0); FillRect(dc, &D, b); DeleteObject(b); return DD_OK; }
+		if (!src) return no("Blt without a source");
+		Surf* o = (Surf*)src;
+		RECT S = s ? *s : RECT{ 0, 0, o->w, o->h };
+		if (D.right - D.left == S.right - S.left && D.bottom - D.top == S.bottom - S.top) BitBlt(dc, D.left, D.top, D.right - D.left, D.bottom - D.top, o->dc, S.left, S.top, SRCCOPY);
+		else StretchBlt(dc, D.left, D.top, D.right - D.left, D.bottom - D.top, o->dc, S.left, S.top, S.right - S.left, S.bottom - S.top, SRCCOPY);
+		if (primary && o->bpp == 32) {
+			static bool begun;
+			if (!begun && g_hwnd) begun = true, config_load(), input_init(record_init()), gfx_start(); // (all mods are in place by now)
+			record_picture((uint32_t*)o->px, o->w, o->h, o->pitch);
+			if (g_test) test_frame((uint32_t*)o->px, o->w, o->h);
+		}
+		return DD_OK;
+	}
+	STDMETHODIMP BltBatch(LPDDBLTBATCH, DWORD, DWORD) override { return no("BltBatch"); }
+	STDMETHODIMP BltFast(DWORD x, DWORD y, LPDIRECTDRAWSURFACE7 src, LPRECT s, DWORD f) override
+	{
+		LOGONCE("BltFast %s flags %lx to %lu,%lu", primary ? "(screen)" : "", f, x, y);
+		Surf* o = (Surf*)src;
+		RECT S = s ? *s : RECT{ 0, 0, o->w, o->h };
+		BitBlt(dc, x, y, S.right - S.left, S.bottom - S.top, o->dc, S.left, S.top, SRCCOPY);
+		return DD_OK;
+	}
+	STDMETHODIMP DeleteAttachedSurface(DWORD, LPDIRECTDRAWSURFACE7) override { return no("DeleteAttachedSurface"); }
+	STDMETHODIMP EnumAttachedSurfaces(LPVOID, LPDDENUMSURFACESCALLBACK7) override { return DD_OK; }
+	STDMETHODIMP EnumOverlayZOrders(DWORD, LPVOID, LPDDENUMSURFACESCALLBACK7) override { return DD_OK; }
+	STDMETHODIMP Flip(LPDIRECTDRAWSURFACE7, DWORD) override { LOGONCE("Flip"); return DD_OK; }
+	STDMETHODIMP GetAttachedSurface(LPDDSCAPS2, LPDIRECTDRAWSURFACE7* s) override { LOGONCE("GetAttachedSurface"); *s = this; return DD_OK; }
+	STDMETHODIMP GetBltStatus(DWORD) override { return DD_OK; }
+	STDMETHODIMP GetCaps(LPDDSCAPS2 c) override { c->dwCaps = primary ? DDSCAPS_PRIMARYSURFACE : DDSCAPS_OFFSCREENPLAIN; return DD_OK; }
+	STDMETHODIMP GetClipper(LPDIRECTDRAWCLIPPER*) override { return no("GetClipper"); }
+	STDMETHODIMP GetColorKey(DWORD, LPDDCOLORKEY) override { return no("GetColorKey"); }
+	STDMETHODIMP GetDC(HDC* o) override { LOGONCE("GetDC %s", primary ? "(screen)" : ""); *o = dc; return DD_OK; }
+	STDMETHODIMP GetFlipStatus(DWORD) override { return DD_OK; }
+	STDMETHODIMP GetOverlayPosition(LPLONG, LPLONG) override { return no("GetOverlayPosition"); }
+	STDMETHODIMP GetPalette(LPDIRECTDRAWPALETTE*) override { return no("GetPalette"); }
+	STDMETHODIMP GetPixelFormat(LPDDPIXELFORMAT p) override { format(p); return DD_OK; }
+	STDMETHODIMP GetSurfaceDesc(LPDDSURFACEDESC2 d) override { fill(d); return DD_OK; }
+	STDMETHODIMP Initialize(LPDIRECTDRAW, LPDDSURFACEDESC2) override { return DD_OK; }
+	STDMETHODIMP IsLost() override { return DD_OK; }
+	STDMETHODIMP Lock(LPRECT r, LPDDSURFACEDESC2 d, DWORD, HANDLE) override
+	{
+		LOGONCE("Lock %s", primary ? "(screen)" : "");
+		fill(d);
+		if (r) d->lpSurface = (uint8_t*)px + r->top * pitch + r->left * bpp / 8;
+		return DD_OK;
+	}
+	STDMETHODIMP ReleaseDC(HDC) override { GdiFlush(); return DD_OK; }
+	STDMETHODIMP Restore() override { return DD_OK; }
+	STDMETHODIMP SetClipper(LPDIRECTDRAWCLIPPER) override { return DD_OK; }
+	STDMETHODIMP SetColorKey(DWORD, LPDDCOLORKEY) override { return DD_OK; }
+	STDMETHODIMP SetOverlayPosition(LONG, LONG) override { return DD_OK; }
+	STDMETHODIMP SetPalette(LPDIRECTDRAWPALETTE) override { return DD_OK; }
+	STDMETHODIMP Unlock(LPRECT) override { return DD_OK; }
+	STDMETHODIMP UpdateOverlay(LPRECT, LPDIRECTDRAWSURFACE7, LPRECT, DWORD, LPDDOVERLAYFX) override { return no("UpdateOverlay"); }
+	STDMETHODIMP UpdateOverlayDisplay(DWORD) override { return DD_OK; }
+	STDMETHODIMP UpdateOverlayZOrder(DWORD, LPDIRECTDRAWSURFACE7) override { return DD_OK; }
+	STDMETHODIMP GetDDInterface(LPVOID*) override { return no("GetDDInterface"); }
+	STDMETHODIMP PageLock(DWORD) override { return DD_OK; }
+	STDMETHODIMP PageUnlock(DWORD) override { return DD_OK; }
+	STDMETHODIMP SetSurfaceDesc(LPDDSURFACEDESC2, DWORD) override { return no("SetSurfaceDesc"); }
+	STDMETHODIMP SetPrivateData(REFGUID, LPVOID, DWORD, DWORD) override { return no("SetPrivateData"); }
+	STDMETHODIMP GetPrivateData(REFGUID, LPVOID, LPDWORD) override { return no("GetPrivateData"); }
+	STDMETHODIMP FreePrivateData(REFGUID) override { return no("FreePrivateData"); }
+	STDMETHODIMP GetUniquenessValue(LPDWORD) override { return no("GetUniquenessValue"); }
+	STDMETHODIMP ChangeUniquenessValue() override { return no("ChangeUniquenessValue"); }
+	STDMETHODIMP SetPriority(DWORD) override { return DD_OK; }
+	STDMETHODIMP GetPriority(LPDWORD) override { return no("GetPriority"); }
+	STDMETHODIMP SetLOD(DWORD) override { return DD_OK; }
+	STDMETHODIMP GetLOD(LPDWORD) override { return no("GetLOD"); }
+	void format(LPDDPIXELFORMAT p)
+	{
+		p->dwSize = sizeof *p, p->dwFlags = DDPF_RGB, p->dwFourCC = 0, p->dwRGBBitCount = bpp, p->dwRGBAlphaBitMask = 0;
+		if (bpp == 32) p->dwRBitMask = 0xff0000, p->dwGBitMask = 0xff00, p->dwBBitMask = 0xff;
+		else p->dwRBitMask = 0xf800, p->dwGBitMask = 0x7e0, p->dwBBitMask = 0x1f;
+	}
+	void fill(LPDDSURFACEDESC2 d)
+	{
+		if (!d) return;
+		const DWORD size = d->dwSize; // both forms begin alike
+		d->dwFlags = DDSD_WIDTH | DDSD_HEIGHT | DDSD_PITCH | DDSD_LPSURFACE | DDSD_PIXELFORMAT | DDSD_CAPS;
+		d->dwWidth = w, d->dwHeight = h, d->lPitch = pitch, d->lpSurface = px;
+		format(&d->ddpfPixelFormat);
+		d->ddsCaps.dwCaps = primary ? DDSCAPS_PRIMARYSURFACE : DDSCAPS_OFFSCREENPLAIN;
+		d->dwSize = size;
+	}
+};
+static Surf* s_primary;
+
+struct Clip : IDirectDrawClipper {
+	STDMETHODIMP QueryInterface(REFIID, void**) override { return E_NOINTERFACE; }
+	STDMETHODIMP_(ULONG) AddRef() override { return 1; }
+	STDMETHODIMP_(ULONG) Release() override { return 1; }
+	STDMETHODIMP GetClipList(LPRECT, LPRGNDATA, LPDWORD) override { return no("GetClipList"); }
+	STDMETHODIMP GetHWnd(HWND* h) override { *h = g_hwnd; return DD_OK; }
+	STDMETHODIMP Initialize(LPDIRECTDRAW, DWORD) override { return DD_OK; }
+	STDMETHODIMP IsClipListChanged(BOOL* b) override { *b = FALSE; return DD_OK; }
+	STDMETHODIMP SetClipList(LPRGNDATA, DWORD) override { return DD_OK; }
+	STDMETHODIMP SetHWnd(DWORD, HWND h) override { logf("clipper: window %p", h); return DD_OK; }
+} s_clip;
+
+struct DDraw : IDirectDraw7 {
+	STDMETHODIMP QueryInterface(REFIID r, void** o) override { logf("DirectDraw: QueryInterface %s", guid(r).c_str()); *o = this; return DD_OK; }
+	STDMETHODIMP_(ULONG) AddRef() override { return 1; }
+	STDMETHODIMP_(ULONG) Release() override { return 1; }
+	STDMETHODIMP Compact() override { return DD_OK; }
+	STDMETHODIMP CreateClipper(DWORD, LPDIRECTDRAWCLIPPER* c, IUnknown*) override { *c = &s_clip; return DD_OK; }
+	STDMETHODIMP CreatePalette(DWORD, LPPALETTEENTRY, LPDIRECTDRAWPALETTE*, IUnknown*) override { return no("CreatePalette"); }
+	STDMETHODIMP CreateSurface(LPDDSURFACEDESC2 d, LPDIRECTDRAWSURFACE7* s, IUnknown*) override
+	{
+		const bool prim = (d->dwFlags & DDSD_CAPS) && (d->ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE);
+		const int w = d->dwFlags & DDSD_WIDTH ? d->dwWidth : s_w, h = d->dwFlags & DDSD_HEIGHT ? d->dwHeight : s_h;
+		const int bpp = d->dwFlags & DDSD_PIXELFORMAT ? d->ddpfPixelFormat.dwRGBBitCount : s_bpp;
+		logf("surface: %s %dx%d %d bit, caps %lx flags %lx", prim ? "screen" : "plain", w, h, bpp, d->ddsCaps.dwCaps, d->dwFlags);
+		Surf* n = new Surf(w, h, bpp, prim);
+		if (prim) s_primary = n;
+		*s = n;
+		return DD_OK;
+	}
+	STDMETHODIMP DuplicateSurface(LPDIRECTDRAWSURFACE7, LPDIRECTDRAWSURFACE7*) override { return no("DuplicateSurface"); }
+	STDMETHODIMP EnumDisplayModes(DWORD, LPDDSURFACEDESC2, LPVOID, LPDDENUMMODESCALLBACK2) override { LOGONCE("EnumDisplayModes"); return DD_OK; }
+	STDMETHODIMP EnumSurfaces(DWORD, LPDDSURFACEDESC2, LPVOID, LPDDENUMSURFACESCALLBACK7) override { return DD_OK; }
+	STDMETHODIMP FlipToGDISurface() override { return DD_OK; }
+	STDMETHODIMP GetCaps(LPDDCAPS a, LPDDCAPS) override { LOGONCE("GetCaps"); if (a) a->dwCaps = DDCAPS_BLT | DDCAPS_BLTSTRETCH | DDCAPS_BLTCOLORFILL; return DD_OK; }
+	STDMETHODIMP GetDisplayMode(LPDDSURFACEDESC2 d) override
+	{
+		Surf t(8, 8, s_bpp, true);
+		t.w = s_w, t.h = s_h, t.fill(d);
+		d->dwRefreshRate = 60;
+		return DD_OK;
+	}
+	STDMETHODIMP GetFourCCCodes(LPDWORD, LPDWORD) override { return no("GetFourCCCodes"); }
+	STDMETHODIMP GetGDISurface(LPDIRECTDRAWSURFACE7*) override { return no("GetGDISurface"); }
+	STDMETHODIMP GetMonitorFrequency(LPDWORD f) override { *f = 60; return DD_OK; }
+	STDMETHODIMP GetScanLine(LPDWORD l) override { *l = 0; return DD_OK; }
+	STDMETHODIMP GetVerticalBlankStatus(LPBOOL b) override { *b = TRUE; return DD_OK; }
+	STDMETHODIMP Initialize(GUID*) override { return DD_OK; }
+	STDMETHODIMP RestoreDisplayMode() override { LOGONCE("RestoreDisplayMode"); return DD_OK; }
+	STDMETHODIMP SetCooperativeLevel(HWND h, DWORD f) override
+	{
+		logf("window %p, cooperative level %lx", h, f);
+		if (h) g_hwnd = h;
+		return DD_OK;
+	}
+	STDMETHODIMP SetDisplayMode(DWORD w, DWORD h, DWORD bpp, DWORD, DWORD) override { logf("mode %lux%lu %lu bit", w, h, bpp); s_w = w, s_h = h, s_bpp = bpp; return DD_OK; }
+	STDMETHODIMP WaitForVerticalBlank(DWORD, HANDLE) override { return DD_OK; }
+	STDMETHODIMP GetAvailableVidMem(LPDDSCAPS2, LPDWORD a, LPDWORD b) override { if (a) *a = 64 << 20; if (b) *b = 64 << 20; return DD_OK; }
+	STDMETHODIMP GetSurfaceFromDC(HDC, LPDIRECTDRAWSURFACE7*) override { return no("GetSurfaceFromDC"); }
+	STDMETHODIMP RestoreAllSurfaces() override { return DD_OK; }
+	STDMETHODIMP TestCooperativeLevel() override { return DD_OK; }
+	STDMETHODIMP GetDeviceIdentifier(LPDDDEVICEIDENTIFIER2, DWORD) override { return no("GetDeviceIdentifier"); }
+	STDMETHODIMP StartModeTest(LPSIZE, DWORD, DWORD) override { return no("StartModeTest"); }
+	STDMETHODIMP EvaluateMode(DWORD, DWORD*) override { return no("EvaluateMode"); }
+} s_dd;
+
+extern "C" HRESULT WINAPI DirectDrawCreate(GUID*, LPDIRECTDRAW* out, IUnknown*)
+{
+	HMODULE m = nullptr;
+	char n[MAX_PATH] = "?";
+	GetModuleHandleExA(6, (LPCSTR)_ReturnAddress(), &m), GetModuleFileNameA(m, n, MAX_PATH);
+	logf("DirectDrawCreate from %s", n);
+	*out = (LPDIRECTDRAW)&s_dd;
+	return DD_OK;
+}
+extern "C" HRESULT WINAPI DirectDrawCreateEx(GUID*, LPVOID* out, REFIID, IUnknown*) { logf("DirectDrawCreateEx"); *out = &s_dd; return DD_OK; }
+extern "C" HRESULT WINAPI DirectDrawEnumerateA(LPDDENUMCALLBACKA cb, LPVOID ctx) { if (cb) cb(nullptr, (LPSTR) "Primary Display Driver", (LPSTR) "display", ctx); return DD_OK; }
+
+BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID)
+{
+	if (reason != DLL_PROCESS_ATTACH) return TRUE;
+	DisableThreadLibraryCalls(inst);
+	char path[MAX_PATH];
+	GetModuleFileNameA(nullptr, path, MAX_PATH);
+	g_dir = path;
+	g_dir.resize(g_dir.find_last_of("\\/") + 1);
+	InitializeCriticalSection(&g_logcs);
+	g_log = fopen((g_dir + "h3hd.log").c_str(), "w");
+	g_test = getenv("H3HD_TEST") != nullptr;
+	logf("h3hd in %s%s", path, g_test ? " (test)" : "");
+	if (g_test) test_init();
+	return TRUE;
+}

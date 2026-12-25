@@ -1,0 +1,21 @@
+# the test copy of the game, scratch pictures and notes: never here
+run/
+work/
+build/
+helper/bin/
+dist/
+*.obj
+*.pdb
+__pycache__/
+b.sh
+# only the tools that docs/BUILDING.md tells about
+tools/*
+!tools/h3.py
+!tools/game.py
+!tools/play.py
+!tools/fight.py
+!tools/setup_test.py
+!tools/towns.py
+!tools/lamps.py
+!tools/tsheet.py
+!tools/towndump.py
