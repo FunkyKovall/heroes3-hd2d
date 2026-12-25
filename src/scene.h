@@ -139,6 +139,7 @@ struct Camera;
 extern bool g_town_shown;                  // the last picture is a town in 3D
 extern float g_mouse_u, g_mouse_v;         // where the mouse is in the window (0..1)
 bool town_on();
+void town_left(); // (frees its pictures)
 void town_picture(std::vector<uint32_t>& px, int w, int h); // as battle_picture
 bool town_mouse(int& x, int& y);
 std::string town_spots();

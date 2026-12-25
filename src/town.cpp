@@ -437,7 +437,56 @@ static std::shared_ptr<const TownPic> picture(const int* b, int frame, int x0, i
 			if (pass == 2 && !todo.empty()) for (int n = 0; n < 3; n++) for (size_t t = 0, end = todo.size(); t < end; t++) near_(todo[t], [&](size_t j) { if (!was[j] && !gone[j] && pic->px[j] >> 24 && blue(j, 110)) was[j] = 1, todo.push_back((int)j); return false; }); // and its fringe
 			for (int i : todo) k[i] = std::min(k[i], pass == 2 ? 0.f : pass ? std::max(std::clamp((m[i] - 20) / 40, 0.f, 1.f), std::clamp((g2[i] - 7) / 6, 0.f, 1.f)) : ease(7, 26, e[i]));
 		}
+		if (type == 1 && (b[7] == 35 || b[7] == 42)) for (size_t i = 0; i < N; i++) if (y0 + (int)(i / w) < 132) { const uint32_t c = pic->px[i]; k[i] = std::min(k[i], 1 - ease(6, 26, (float)(int)((c >> 16 & 255) - (c & 255)))); } // (the glade's own piece of mist: the town has its own)
 		for (size_t i = 0; i < N; i++) if (k[i] < 1) { uint32_t& c = pic->px[i]; const float f = k[i]; c = (uint32_t)((c >> 24) * f) << 24 | (uint32_t)((c >> 16 & 255) * f) << 16 | (uint32_t)((c >> 8 & 255) * f) << 8 | (uint32_t)((c & 255) * f); }
+	}
+	if (!soft) { // The day's sky also shines through its openings and is mixed into its outline: out of there, or it's a blue rim in the evening
+		auto behind = [&](int x, int y, C3& c) { // the painting there, where it's the sky or far
+			const int X = x0 + x, Y = y0 + y;
+			if (X < 0 || Y < 0 || X >= TOWN_W || Y >= TOWN_H) return false;
+			const size_t o_ = (size_t)(Y + TOWN_Y0) * TOWN_MW + X + TOWN_X0;
+			return c = rgb(land.paint[o_]), land.deep[o_ * 4 + 1] > 20000 || town_depth(land.deep[o_ * 4]) > 5 || (s_type == 1 && Y < 140); // (its cliffs stand in the mist)
+		};
+		static std::vector<uint8_t> hole;
+		hole.assign(N, 0);
+		auto like = [&](int x, int y) { C3 b_; const C3 c = rgb(pic->px[(size_t)y * w + x]); return pic->px[(size_t)y * w + x] >> 24 > 200 && behind(x, y, b_) && b_.c[2] > b_.c[0] + 30 && c.c[2] > c.c[0] + 20 && std::max({ fabsf(c.c[0] - b_.c[0]), fabsf(c.c[1] - b_.c[1]), fabsf(c.c[2] - b_.c[2]) }) < 34; };
+		for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++) if (like(x, y)) { int n = 0; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) n += like(x + i, y + j) || !(pic->px[(size_t)(y + j) * w + x + i] >> 24); hole[(size_t)y * w + x] = n >= 5; }
+		for (size_t i = 0; i < N; i++) if (hole[i]) pic->px[i] = 0;
+		const std::vector<uint32_t> was_ = pic->px;
+		auto open = [&](int x, int y, int r_) { for (int j = std::max(y - r_, 0); j <= std::min(y + r_, h - 1); j++) for (int i = std::max(x - r_, 0); i <= std::min(x + r_, w - 1); i++) if (was_[(size_t)j * w + i] >> 24 < 128) return true; return false; };
+		for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+			C3 b_, f = {};
+			const uint32_t p = was_[(size_t)y * w + x];
+			if (p >> 24 < 250 || !behind(x, y, b_) || !open(x, y, 2)) continue;
+			float n = 0; // what it is farther in
+			for (int j = std::max(y - 4, 0); j <= std::min(y + 4, h - 1); j++) for (int i = std::max(x - 4, 0); i <= std::min(x + 4, w - 1); i++) if (was_[(size_t)j * w + i] >> 24 > 250 && !open(i, j, 1)) { const C3 q_ = rgb(was_[(size_t)j * w + i]); const float g_ = 1.f / (1 + (i - x) * (i - x) + (j - y) * (j - y)); for (int m = 0; m < 3; m++) f.c[m] += q_.c[m] * g_; n += g_; }
+			const C3 c = rgb(p);
+			if (n > 0) for (float& m : f.c) m /= n;
+			else f = b_; // (a railing: all of it is outline)
+			const float blue_ = c.c[2] - c.c[0], own_ = n > 0 ? f.c[2] - f.c[0] : 0, sky_ = b_.c[2] - b_.c[0];
+			float a, up = 0, all_ = 0;
+			for (int m = 0; m < 3; m++) up += (c.c[m] - b_.c[m]) * (f.c[m] - b_.c[m]), all_ += (f.c[m] - b_.c[m]) * (f.c[m] - b_.c[m]);
+			if (sky_ - own_ >= 36) a = std::clamp(1 - (blue_ - own_) / (sky_ - own_), 0.f, 1.f); // (by its blue alone: stone is as bright as the sky)
+			else if (all_ > (s_type == 1 ? 5000 : 25000)) a = std::clamp(up / all_, 0.f, 1.f); // (dark before white mist)
+			else continue;
+			if (a > .97f) continue;
+			C3 o_;
+			for (int m = 0; m < 3; m++) o_.c[m] = std::clamp(c.c[m] - b_.c[m] * (1 - a), 0.f, 255 * a);
+			pic->px[(size_t)y * w + x] = (pack(o_) & 0xffffff) | (uint32_t)(a * 255) << 24;
+		}
+		static std::vector<int> bit; // specks of it left alone in the sky
+		hole.assign(N, 0);
+		for (size_t i = 0; i < N; i++) if (!hole[i] && pic->px[i] >> 24 > 20) {
+			C3 b_;
+			bool sky = true;
+			bit.assign(1, (int)i), hole[i] = 1;
+			for (size_t t = 0; t < bit.size(); t++) {
+				const int x = bit[t] % w, y = bit[t] / w;
+				sky = sky && behind(x, y, b_);
+				for (int j = std::max(y - 1, 0); j <= std::min(y + 1, h - 1); j++) for (int k_ = std::max(x - 1, 0); k_ <= std::min(x + 1, w - 1); k_++) if (const size_t q_ = (size_t)j * w + k_; !hole[q_] && pic->px[q_] >> 24 > 20) hole[q_] = 1, bit.push_back((int)q_);
+			}
+			if (sky && bit.size() < 14) for (int j : bit) pic->px[j] = 0;
+		}
 	}
 	if (soft) for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { // (smoke that its picture cuts off)
 		const int X = x0 + x, Y = y0 + y;
@@ -479,7 +528,15 @@ static std::shared_ptr<const std::vector<uint16_t>> shape_of(const TownLand& lan
 		const int X = std::clamp(p.x + x, 0, TOWN_W - 1), Y = p.y + (int)foot[x] + 1;
 		z[x] = fixed > 0 ? fixed : Y >= TOWN_H - 1 ? ground_at((float)std::min(Y, TOWN_H + 4)) : all[(size_t)std::clamp(Y, 0, TOWN_H - 1) * TOWN_W + X];
 	}
-	for (int x = 0; x < w; x++) { float s = 0; int n = 0; for (int k = -7; k <= 7; k++) if (x + k >= 0 && x + k < w) s += z[x + k], n++; z2[x] = s / n; }
+	// Each piece of it stands in one place and turns away by 45 degrees at most, whatever hill or water its columns end on: else it would bend when the camera moves
+	std::vector<int> piece(w, -1);
+	int n_ = 0;
+	for (int x = 0; x < w; x++) { bool any = false; for (int y = 0; y < h && !any; y++) any = solid(x, y) && !lies(p.id, p.x + x, p.y + y); if (any) piece[x] = x && piece[x - 1] >= 0 ? piece[x - 1] : n_++; }
+	if (n_ && fixed <= 0) {
+		for (int x = 1; x < w; x++) if (piece[x] < 0) piece[x] = piece[x - 1], z[x] = z[x - 1]; else if (piece[x] == piece[x - 1]) z[x] = std::min(z[x], z[x - 1] * (1 + 1 / F));
+		for (int x = w - 2; x >= 0; x--) if (piece[x] < 0) piece[x] = piece[x + 1], z[x] = z[x + 1]; else if (piece[x] == piece[x + 1]) z[x] = std::min(z[x], z[x + 1] * (1 + 1 / F));
+	}
+	for (int x = 0; x < w; x++) { float s = 0; int n = 0; for (int k = -7; k <= 7; k++) if (x + k >= 0 && x + k < w && piece[x + k] == piece[x]) s += z[x + k], n++; z2[x] = s / n; }
 	std::vector<float> in((size_t)w * h); // how far to its outline (chamfer)
 	for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
 		float& v = in[(size_t)y * w + x];
@@ -515,8 +572,10 @@ static std::shared_ptr<const Town> s_town;
 static std::shared_ptr<const TownLand> s_land;
 static std::shared_ptr<const MapData> s_dummy;
 static const char* s_dlg;
-struct Held { const void* def = nullptr; int frame = -1; double since = 0; std::shared_ptr<const TownPic> pic; std::shared_ptr<const std::vector<uint16_t>> deep; bool seen = false; };
+struct Held { const void* def = nullptr; int frame = -1; double since = 0; std::shared_ptr<const TownPic> pic; std::shared_ptr<const std::vector<uint16_t>> deep; bool seen = false; std::unordered_map<int, std::shared_ptr<const TownPic>> pics; }; // pics: its frames so far, they come again
+static size_t s_kept; // bytes of them
 static std::unordered_map<int, Held> s_held; // by the building's number
+void town_left() { if (s_kept) s_kept = 0, s_held.clear(), s_town = nullptr, s_dlg = nullptr; }
 static std::shared_ptr<MapData> around(int type, const TownLand& l, int rw, int rh);
 static void gather(int w, int h)
 {
@@ -526,7 +585,7 @@ static void gather(int w, int h)
 	static uint32_t id, set, sum;
 	static std::vector<int> have;
 	const double t = now();
-	if (s_dlg != dialog() || type != s_type) s_dlg = dialog(), opened = t, id++, s_held.clear(), have.clear(), s_town = nullptr;
+	if (s_dlg != dialog() || type != s_type) s_dlg = dialog(), opened = t, id++, s_held.clear(), s_kept = 0, have.clear(), s_town = nullptr;
 	if (type != s_type || !s_land) {
 		LARGE_INTEGER a, b, hz;
 		QueryPerformanceCounter(&a);
@@ -552,7 +611,11 @@ static void gather(int w, int h)
 		Held& e = s_held[b[7]];
 		if (e.def != (void*)b[8] || e.frame != f || !e.pic) {
 			if (!e.pic) e.since = t - opened > .4 && !have.empty() ? t : 0;
-			e.def = (void*)b[8], e.frame = f, e.pic = picture(b, f, b[2], b[3], w_.soft, *s_land), changed = true;
+			if (e.def != (void*)b[8]) e.pics.clear();
+			e.def = (void*)b[8], e.frame = f, changed = true;
+			const auto it = e.pics.find(f);
+			e.pic = it != e.pics.end() ? it->second : picture(b, f, b[2], b[3], w_.soft, *s_land);
+			if (it == e.pics.end() && s_kept < 64 << 20) e.pics[f] = e.pic, s_kept += e.pic->px.size() * 4;
 		}
 		e.seen = true, ids.push_back(b[7]);
 		k = (k * 31 + b[7]) * 31 + f + (b[7] == over) * 977;
@@ -822,6 +885,34 @@ vec3 bump(vec2 t, float mag) // from the depth: which way it faces; of two sides
 	return normalize(cross(x, y) + vec3(0.0, 1e-6, 1e-6)); // (rows go down)
 }
 float lum(vec3 c) { return dot(c, vec3(0.3, 0.6, 0.1)); }
+// Someone is at home: the light comes through the painted panes; leads, frames and curtains stay dark before it
+vec3 home(vec3 c, vec2 t, inout vec3 e)
+{
+#ifdef PART
+	const int L = 1;
+#else
+	const int L = 3;
+#endif
+	vec2 at = t * u_from.zw;
+	vec4 near4 = L == 1 ? textureGather(u_deep, at, 1) : textureGather(u_deep, at, 3);
+	float own = max(max(near4.x, near4.y), max(near4.z, near4.w)), here = textureLod(u_deep, at, 0.0)[L], who = clamp(own * 2.0 - 1.0, 0.0, 1.0);
+	float lamp = smoothstep(0.35, 0.65, here / max(own, 0.01)) * smoothstep(who * 0.7, who * 0.7 + 0.2, u_look.x) * (0.95 + 0.05 * sin(u_eye.w * (3.0 + who * 5.0) + who * 40.0));
+	if (lamp <= 0.0) return c;
+	float m = 0.0, n = 0.0, p = lum(c);
+	for (int i = 0; i < 16; i++) { // how bright the whole window is painted
+		float an = float(i) * 2.3999632;
+		vec2 q = t + vec2(cos(an), sin(an)) * (0.8 + 0.32 * float(i));
+		float w = step(own * 0.75, textureLod(u_deep, q * u_from.zw, 0.0)[L]);
+		m += lum(plain(q).rgb) * w, n += w;
+	}
+	float all = m / max(n, 1.0), glass = smoothstep(0.08, 0.25, all), dark = mix(0.08, 0.03, glass); // (a dark hole is lit all over)
+	float pane = clamp((p + dark) / (all + dark), 0.0, mix(1.0, 2.0, glass));
+	pane *= sqrt(pane);
+	lamp *= 1.0 - smoothstep(0.07, 0.18, c.r - c.b) * (1.0 - smoothstep(0.38, 0.52, p)); // (timber)
+	vec3 warm = mix(vec3(1.0, 0.62, 0.24), vec3(1.0, 0.80, 0.48), who);
+	e += warm * lamp * 0.55 * min(pane, 1.6) * u_look.w;
+	return mix(c, warm * min(0.16 + 0.62 * pane, 1.25), clamp(lamp, 0.0, 1.0));
+}
 vec3 evening(vec3 c, float d) { return c * mix(vec3(1.0), vec3(1.42, 0.92, 0.72), u_look.x * smoothstep(1.8, 4.0, d) * smoothstep(0.0, 0.10, c.b - c.r)); } // the blue of the distance goes with the sky's
 #ifdef SHADOW
 void main()
@@ -898,11 +989,7 @@ void main()
 	vec3 n = normalize(bump(t, mag) * vec3(1.0, 1.0, 0.8) + vec3(-g.x, 0.0, g.y) * 0.9);
 	float hi = max(rgb.r, max(rgb.g, rgb.b)), lo = min(rgb.r, min(rgb.g, rgb.b)), fire = smoothstep(0.62, 0.86, hi) * smoothstep(0.28, 0.5, hi - lo);
 	e += rgb * fire * u_look.w * u_burn * (0.35 + 1.0 * u_look.x);
-	if (k.g > 0.02 && u_look.x > 0.02) { // someone is at home
-		float who = clamp(k.g * 2.0 - 1.0, 0.0, 1.0), lamp = smoothstep(0.2, 0.5, k.g) * smoothstep(who * 0.7, who * 0.7 + 0.2, u_look.x) * (0.95 + 0.05 * sin(u_eye.w * (3.0 + who * 5.0) + who * 40.0));
-		vec3 warm = mix(vec3(1.0, 0.62, 0.24), vec3(1.0, 0.80, 0.48), who);
-		rgb = mix(rgb, warm * (0.55 + 0.45 * lum(rgb) / 0.3), clamp(lamp, 0.0, 1.0)), e += warm * lamp * 0.55 * u_look.w;
-	}
+	if (k.g > 0.02 && u_look.x > 0.02) rgb = home(rgb, t, e);
 	float s = step(0.5, a);
 	o_color = o_albedo = vec4(rgb, a);
 	o_normal = vec4(dirView(n), s);
@@ -983,12 +1070,7 @@ void main()
 	relief = clamp((d - d2) * 0.10 * small, -0.10, 0.10);
 	float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), fire = smoothstep(0.62, 0.86, hi) * smoothstep(0.35, 0.6, hi - lo) * u_burn;
 	e = c * fire * u_look.w * (0.35 + u_look.x);
-	if (k.a > 0.02 && u_look.x > 0.02) {
-		float who = clamp(k.a * 2.0 - 1.0, 0.0, 1.0), lamp = smoothstep(0.2, 0.5, k.a) * smoothstep(who * 0.7, who * 0.7 + 0.2, u_look.x) * (0.95 + 0.05 * sin(time * (3.0 + who * 5.0) + who * 40.0));
-		vec3 warm = mix(vec3(1.0, 0.62, 0.24), vec3(1.0, 0.80, 0.48), who);
-		lamp *= 0.62 + 0.38 * smoothstep(0.05, 0.4, lum(c));
-		c = mix(c, warm * (0.55 + 0.45 * lum(c) / 0.3), clamp(lamp, 0.0, 1.0)), e += warm * lamp * 0.55 * u_look.w;
-	}
+	if (k.a > 0.02 && u_look.x > 0.02) c = home(c, t, e);
 	float s = step(0.5, a);
 	o_color = o_albedo = vec4(c, a);
 	o_normal = vec4(dirView(n), s);

@@ -151,6 +151,7 @@ static std::string command(char* line)
 	if (o == "set") return config_set(a, (float)atof(b)) ? "ok" : "no such setting";
 	if (o == "bare") { g_bare = atoi(a); return "ok"; }
 	if (o == "rec") { gfx_record(a, atoi(b), (float)atof(c)); return "ok"; }
+	if (o == "clock") return std::to_string(test_skip(atof(a)));
 	if (o == "recording") return std::to_string(gfx_recording());
 	if (o == "reveal") { // the whole map explored
 		uint16_t* f = at<uint16_t*>(0x698a48);

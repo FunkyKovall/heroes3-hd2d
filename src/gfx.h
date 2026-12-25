@@ -22,6 +22,7 @@ void gfx_dump(const char* path, int what, bool wait = true); // (any thread) sav
 void gfx_record(const char* path, int n, float fps); // (test) a clip, raw; gfx_recording: pictures still to come
 int gfx_recording();
 double test_clock(double real); // (test; record.cpp) while a clip is recorded, time goes on picture by picture, for the game too
+double test_skip(double s); // (test) so many seconds later; what time it is
 DWORD WINAPI test_ms();
 extern bool g_bare;
 extern int g_out_w, g_out_h;               // the picture's size

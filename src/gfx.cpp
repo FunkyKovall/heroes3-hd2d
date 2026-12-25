@@ -175,6 +175,7 @@ static int s_rec_left;
 static double s_rec_step;
 static std::atomic<double> s_rec_at{ 0 }, s_rec_off{ 0 }; // while it records, time goes on by one picture's length at each picture, for the game too
 double test_clock(double real) { const double a = s_rec_at; return a ? a : real + s_rec_off; }
+double test_skip(double s) { s_rec_off = s_rec_off + s; return now(); }
 DWORD WINAPI test_ms() { return (DWORD)(uint64_t)(now() * 1000); }
 void gfx_record(const char* path, int n, float fps) // (test) the next n pictures, fps of them a second: w, h, then ms and RGB rows (bottom up) each
 {

@@ -683,6 +683,7 @@ void record_picture(const uint32_t* px, int w, int h, int pitch)
 {
 	bool map = false;
 	static std::shared_ptr<World> before; // the battle
+	if (!town_on()) town_left();
 	if (const bool fight = battle_on(); fight || town_on()) {
 		static std::vector<uint32_t> p;
 		p.resize((size_t)w * h);

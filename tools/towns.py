@@ -118,6 +118,7 @@ def town(k,bg=None):
             n,lab,st,_=cv2.connectedComponentsWithStats((sky>.5).astype(np.uint8)); keep=st[:,4]>400; keep[0]=False; sky=keep[lab].astype(np.float32) # no lone specks
             n,lab,st,_=cv2.connectedComponentsWithStats((sky<.5).astype(np.uint8)); keep=st[:,4]>400; keep[0]=False; sky=1-keep[lab].astype(np.float32)
         sky=cv2.GaussianBlur(sky,(0,0),soft or .7)
+        if soft and bg is not None: sky*=np.clip((cv2.GaussianBlur((bg@np.array([.3,.6,.1])).astype(np.float32),(0,0),1.5)-88)/40,0,1) # (not over the trees in the mist)
         # what the line cut off keeps its neighbour's depth, not the ground's
         solid=sky<.5; idx=cv2.distanceTransformWithLabels((~solid).astype(np.uint8),cv2.DIST_L2,3,labelType=cv2.DIST_LABEL_PIXEL)[1]; lut=np.zeros(idx.max()+1); lut[idx[solid]]=Z[solid]; Z=np.where(solid,Z,lut[idx])
     water=np.zeros((HH,W),np.float32)
