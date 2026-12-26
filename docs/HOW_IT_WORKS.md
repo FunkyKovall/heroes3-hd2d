@@ -11,6 +11,7 @@ Nothing is stored: every picture is taken from the running game after the game h
 - **Ground:** the game's own terrain tiles on a surface with coded fine relief. The unexplored parts are a layer of moving, lit smoke that a ray marches through, or plain black when it is switched off.
 - **Sea and rivers:** an FFT ocean in three cascades, tiled so that nothing repeats, with foam, clear shallows, and what stands at the water mirrored in it.
 - **Things** are drawn exactly as their artists painted them, upright and facing the screen, the same height from any angle. A shape worked out from each picture gives them depth, for shadows, light and what covers what.
+- **Where things meet the ground:** they cover each other in the order of the game's own lists for each tile, not simply row by row. The contact shadow follows the outline of a thing's lower edge, and where that edge is broad (mountains, hills, huts) it melts into the ground.
 - **Volcanoes:** the smoke painted into a volcano's picture is cut away above the crater. A cloud takes its place: balls that rise, grow and drift, roughened by noise, which a ray marches through with light from the sun and glow from the crater. It shades the ground. The table `VENTS` in `src/scene.h` says where each volcano's crater is.
 - **Lights:** fire, lava, magic and lit windows are point lights where they are in the picture. With the sun at 0 it is night, and only they light the map.
 

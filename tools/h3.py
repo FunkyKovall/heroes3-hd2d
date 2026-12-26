@@ -14,7 +14,7 @@ def start(env={}):
     u,k=C.WinDLL('user32',use_last_error=True),C.WinDLL('kernel32',use_last_error=True)
     u.CreateDesktopW.restype=W.HANDLE; u.CreateDesktopW.argtypes=[W.LPCWSTR,W.LPCWSTR,C.c_void_p,W.DWORD,W.DWORD,C.c_void_p]
     if not u.CreateDesktopW('h3hd',None,None,0,0x1ff,None): raise SystemExit('no desktop: %d'%C.get_last_error())
-    for f in (r'build\test\ddraw.dll',r'helper\bin\h3rt.exe',r'helper\bin\h3rt_nvngx.dll_forwarder.dll'): # (the last game and its helper may still be closing)
+    for f in (os.environ.get('H3_DLL',r'build\test\ddraw.dll'),r'helper\bin\h3rt.exe',r'helper\bin\h3rt_nvngx.dll_forwarder.dll'): # (the last game and its helper may still be closing)
         for t in range(50):
             if not os.path.exists(ROOT+'\\'+f): break
             try: shutil.copy(ROOT+'\\'+f,RUN); break

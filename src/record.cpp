@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <mutex>
+#include <queue>
 #include <unordered_map>
 
 #pragma pack(push, 1)
@@ -526,6 +527,37 @@ static bool operator<(const Key& a, const Key& b)
 	if (a.late != b.late) return a.late < b.late;
 	return a.x != b.x ? a.x < b.x : a.i < b.i;
 }
+// By rows, but where things share a tile as the game paints them: it goes by where each column of them touches the ground,
+// so a row of trees can stand before the mountain whose foot is on the same row. (Where two are entwined: as on most tiles.)
+static void painted_order(std::vector<Key>& o, std::vector<uint32_t>& over) // over: lower one | upper one << 16
+{
+	std::sort(o.begin(), o.end()), std::sort(over.begin(), over.end());
+	const int n = (int)o.size();
+	std::vector<int> rank(n), waits(n);
+	std::vector<char> done(n);
+	std::vector<std::pair<int, int>> next;
+	for (int r = 0; r < n; r++) rank[o[r].i] = r;
+	for (auto q = over.begin(), e = q; q != over.end(); q = e) {
+		e = std::upper_bound(q, over.end(), *q);
+		const auto back = std::equal_range(over.begin(), over.end(), *q >> 16 | *q << 16);
+		const int a = rank[*q & 0xffff], b = rank[*q >> 16], more = int(e - q) - int(back.second - back.first);
+		if (more > 0 || (!more && a < b)) next.push_back({ a, b }), waits[b]++;
+	}
+	std::sort(next.begin(), next.end());
+	std::priority_queue<int, std::vector<int>, std::greater<int>> free_;
+	for (int r = 0; r < n; r++) if (!waits[r]) free_.push(r);
+	std::vector<Key> out;
+	out.reserve(n);
+	for (int first = 0; (int)out.size() < n;) {
+		while (done[first]) first++;
+		int r = first; // (nothing is free: a ring of them, cut at the first)
+		if (!free_.empty()) r = free_.top(), free_.pop();
+		if (done[r]) continue;
+		done[r] = 1, out.push_back(o[r]);
+		for (auto q = std::lower_bound(next.begin(), next.end(), std::make_pair(r, 0)); q != next.end() && q->first == r; ++q) if (!--waits[q->second]) free_.push(q->second);
+	}
+	o.swap(out);
+}
 
 static std::shared_ptr<World> gather(const char* adv, int X, int Y, int Z)
 {
@@ -572,7 +604,7 @@ static std::shared_ptr<World> gather(const char* adv, int X, int Y, int Z)
 				known = tx >= 0 && ty >= 0 && tx < map.w && ty < map.h && !w->fog[(size_t)ty * map.w + tx];
 		if (!known) return;
 		Spr s = { x, y, i->u, i->v, i->w, i->h, i->ox, i->oy, i->layer, (uint8_t)fxs, (uint16_t)shape_for(is_def(body) && frames(body, g) ? body : d, g, t), (uint16_t)type, uid, i->ex, i->ey, i->emit, i->glow, x + d->w / 2.f };
-		s.ay = y - s_shape[s.shape].foot, s.vent = (uint8_t)vent_of(d);
+		s.ay = y - s_shape[t ? s.shape : shape_for(is_def(body) ? body : d, 0, nullptr)].foot, s.vent = (uint8_t)vent_of(d);
 		k.i = (uint32_t)list.size();
 		list.push_back(s), order.push_back(k);
 	};
@@ -605,15 +637,18 @@ static std::shared_ptr<World> gather(const char* adv, int X, int Y, int Z)
 		}
 		if (mirror) for (size_t i = from; i < list.size(); i++) list[i].fx |= 128;
 	};
-	static std::vector<uint32_t> seen;
-	seen.resize(nobj);
+	static std::vector<uint32_t> seen, slot, over; // over: this one, and what the game paints over it (<< 16)
+	seen.resize(nobj), slot.resize(nobj), over.clear();
 	for (int y = y0; y < y1; y++)
 		for (int x = x0; x < x1; x++) {
 			const Tile& t = tiles[(size_t)y * map.w + x];
+			uint32_t under = ~0u;
 			for (const uint16_t* q = t.a; q && q < t.b; q += 2) {
 				const uint32_t i = *q;
-				if (i >= nobj || seen[i] == no) continue;
-				seen[i] = no;
+				if (i >= nobj) continue;
+				auto after = [&] { if (const uint32_t n = slot[i]; n != ~0u && !order[n].flat) { if (under != ~0u && under != n) over.push_back(under | n << 16); under = n; } };
+				if (seen[i] == no) { after(); continue; }
+				seen[i] = no, slot[i] = ~0u;
 				const Obj& o = objs[i];
 				const Type& ty = types[o.type];
 				const Def* d = defs[o.type];
@@ -628,7 +663,10 @@ static std::shared_ptr<World> gather(const char* adv, int X, int Y, int Z)
 				}
 				const int n = std::max(frames(d), 1);
 				const int f = i == *(uint32_t*)(adv + 0x218) ? *(int*)(adv + 0x220) + *(int*)(adv + 0x21c) * 2 : (int)((o.anim + counter) % n);
+				const size_t from = list.size();
 				put(d, 0, f, flag, &ty, (o.x + 1 - ty.w) * 32.f, (o.y + 1) * 32.f, (ty.flat ? FX_FLAT : 0) | (glowing(ty) ? FX_GLOW : 0) | (lamps(ty.type) ? FX_LAMP : 0), ty.type, 0x20000 + i, { ty.flat != 0, o.y, ty.visit[0] || ty.visit[1] ? 1 : 0, o.x, 0 });
+				if (list.size() > from) slot[i] = (uint32_t)from;
+				after();
 			}
 			if ((t.what == 0x22 || t.what == 8) && t.flags & 0x10 && t.setup != -1) {
 				if (t.what == 0x22) hero(t.setup, x * 32.f, y * 32.f, *(uint8_t*)(heroes + t.setup * 0x492 + 0x47), -1, false);
@@ -641,13 +679,13 @@ static std::shared_ptr<World> gather(const char* adv, int X, int Y, int Z)
 			}
 		}
 	const int id = *(int*)(PLAYER + 4);
-	if (adv[0x1ec] && id != -1 && at<int>(0x698a10) && !at<int>(0x698448)) { // the selected one: in the middle of the view
+	if (adv[0x1ec] && id != -1 && at<int>(0x698a10) && !at<int>(0x698448)) { // the selected one: the game keeps it in the middle of the view, which is another tile for every size; its place says the same
 		w->hero = true;
-		w->hx = X * 32.f - fx + w->rw / 64 * 32.f, w->hy = Y * 32.f - fy + w->rh / 64 * 32.f;
+		w->hx = *(short*)(heroes + id * 0x492) * 32.f - fx, w->hy = *(short*)(heroes + id * 0x492 + 2) * 32.f - fy;
 		const int g = *(int*)(adv + 0x1fc);
 		hero(id, w->hx, w->hy, *(uint8_t*)(heroes + id * 0x492 + 0x47), g >= 5 ? *(int*)(adv + 0x200) : -1, true);
 	}
-	std::sort(order.begin(), order.end());
+	painted_order(order, over);
 	w->spr.reserve(list.size() + 64);
 	for (const Key& k : order) w->spr.push_back(list[k.i]), (k.flat ? w->flats : w->stands)++;
 	if (*(int*)(adv + 0x4c)) {

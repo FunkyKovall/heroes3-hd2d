@@ -476,6 +476,8 @@ out vec3 v_view, v_n;
 out vec2 v_motion, v_q;
 flat out float v_lift;
 out float v_h;                // over where it touches the ground (6)
+noperspective out vec2 v_pic; // px of the whole picture, from the left, from below
+flat out vec3 v_whole;        // its size, its shape
 const int N = 12;
 // What stands is seen just as it was painted: upright, not bent, as large as the place of its foot makes it, from any
 // angle. Its shape only says how far away each point is: the point slides along its own line of sight.
@@ -513,7 +515,7 @@ void main()
 	vec2 at_ = vec2(s.a.x + (flip ? s.b.z - full.x : full.x), full.y) - vec2(s.e.x, s.a.y - s.e.y); // from its foot
 	vec3 w, ground = vec3(s.e.xy, landHeight(s.e.xy) + max(s.e.w - 1.0, 0.0)), before = vec3(0.0);
 	bool up = u_mode != 0 && u_mode != 4 && s.c.w >= 0.0;
-	v_n = vec3(0, 0, 1), v_h = 0.0;
+	v_n = vec3(0, 0, 1), v_h = 0.0, v_pic = full, v_whole = vec3(s.b.zw, s.c.w);
 	if (up) {
 		vec2 t = full / s.b.zw, e = vec2(1.0 / 32.0, 0.0), r = at_ * vec2(1.0, u_tall) * s.e.z, side = s.e.w > 0.5 ? vec2(0.0) : vec2(r.x, 0.0);
 		vec3 f = texture(u_shape, vec3(t, s.c.w)).rgb * 255.0;
@@ -533,7 +535,14 @@ void main()
 		v_view = stand(toView(ground + vec3(side, 0.0)), r, (f.b - s.a.y + s.e.y) * u_tall * s.e.z, (f.r - f.b) * s.e.z, u_mode == 3 ? (f.g - f.r) * s.e.z : 0.0, u_cam.xy);
 		w = toWorld(v_view), before = toView(ground + vec3(side - s.d.xy, 0.0), u_peye.xyz, u_pcam.xyw) + vec3(r, 0.0);
 	} else {
-		if (u_mode == 4) { // under what stands: where its foot is
+		if (u_mode == 4 && u_nearer == 0.0) { // under what stands, along its lower edge: a frame of 14 px around its lowest part
+			vec2 most = vec2(s.b.x, min(s.b.y, 150.0)) + 28.0, p = vec2(q.x, 1.0 - q.y) * most - 14.0;
+			v_pic = s.a.zw + p, v_uv = s.c.xy + vec2(p.x, s.b.y - p.y);
+			p = vec2(s.a.x + (flip ? s.b.z - v_pic.x : v_pic.x) - s.e.x, v_pic.y - s.a.y + s.e.y) * vec2(1.0, u_tall) * s.e.z;
+			gl_Position = clip(toView(ground + (s.e.w > 0.5 ? vec3(0.0) : vec3(p.x, 0.0, 0.0))) + vec3(s.e.w > 0.5 ? p.x : 0.0, p.y, 0.0));
+			return;
+		}
+		if (u_mode == 4) { // battles: where its foot is
 			float t = (s.a.z + s.b.x * 0.5) / s.b.z, f = (texture(u_shape, vec3(t, 0.5, s.c.w)).b * 255.0 - s.a.y + s.e.y) * u_tall * s.e.z;
 			vec3 mid = vec3((s.a.x + (flip ? 1.0 - t : t) * s.b.z - s.e.x) * s.e.z, 0.0, 0.0), c = toWorld(stand(toView(ground + (s.e.w > 0.5 ? turn(mid, -u_cam.w) : mid)), vec2(0.0, f), f, 0.0, 0.0, u_cam.xy));
 			w.xy = c.xy + turn(vec3((q * 2.0 - 1.0) * vec2(s.b.x * 0.5, clamp(s.b.x * 0.22, 6.0, 40.0)) * s.e.z, 0.0), -u_cam.w).xy;
@@ -559,15 +568,37 @@ in vec3 v_view, v_n;
 in vec2 v_motion, v_q;
 flat in float v_lift;
 in float v_h;
+noperspective in vec2 v_pic;
+flat in vec3 v_whole;
+layout(binding = 9) uniform sampler2DArray u_shape;
 uniform int u_mode;
+uniform float u_nearer;
 uniform vec4 u_cardp; // night, relief, contact strength, glow
 vec4 atlas(vec2 t) { return textureLod(u_atlas, vec3(t / 4096.0, v_c.z), 0.0); } // premultiplied
+float solid(vec2 t) { return any(lessThan(t, v_rect.xy)) || any(greaterThan(t, v_rect.xy + v_rect.zw)) ? 0.0 : atlas(t).a; }
+float over(vec2 p) { return p.y - texture(u_shape, vec3(p / v_whole.xy, v_whole.z)).b * 255.0; } // px above where that column of it touches the ground
 #ifdef SHADOW
 void main() { if (atlas(v_uv).a < 0.5 || (v_fx & 64) != 0) discard; }
 #else
 void main()
 {
-	if (u_mode == 4) { // the dark where a thing meets the ground
+	if (u_mode == 4 && u_nearer == 0.0) { // the dark where a thing meets the ground: its own outline there, blurred
+		if ((v_fx & 64) != 0 || over(v_pic) > 44.0) discard; // (nothing to find so far above its edge)
+		float dark = 0.0, all = 0.0, an = hash(gl_FragCoord.xy) * 6.2832;
+		for (int k = 0; k < 28; k++) {
+			float f = (float(k) + 0.5) / 28.0;
+			vec2 o = vec2(cos(an + float(k) * 2.4), sin(an + float(k) * 2.4)) * f * 14.0, t = v_uv + vec2(o.x, -o.y), p = v_pic + o;
+			float w = (1.0 - f) * (1.0 - f);
+			all += w;
+			dark += w * solid(t) * (1.0 - smoothstep(8.0, 24.0, over(p)));
+		}
+		dark = min(1.6 * dark / all, 0.72);
+		if (dark < 0.004) discard;
+		o_color = o_albedo = vec4(0.0, 0.0, 0.0, dark * u_cardp.z);
+		o_normal = o_emit = o_depth = o_more = o_motion = vec4(0.0);
+		return;
+	}
+	if (u_mode == 4) { // battles: round, under its foot
 		float r = dot(v_q, v_q);
 		if (r >= 1.0 || (v_fx & 64) != 0) discard;
 		o_color = o_albedo = vec4(0.0, 0.0, 0.0, (1.0 - r) * (1.0 - r) * u_cardp.z);
@@ -618,9 +649,19 @@ void main()
 			return;
 		}
 	}
-	if (a < 0.004) discard;
 	vec3 rgb = c.rgb / max(c.a, 1e-3);
 	bool flat_ = u_mode == 0;
+	if (!flat_ && u_nearer == 0.0 && a > 0.0) { // the map: its lowest edge isn't cut out, it melts into the ground where it is broad, and is darker there
+		float near_ = 1.0 - smoothstep(8.0, 24.0, over(v_pic)), rim = 0.0;
+		if (near_ > 0.0) {
+			for (int k = 1; k <= 6; k++) rim += 1.0 - solid(t + vec2(0.0, float(k) * 1.2));
+			rim *= near_ / 6.0;
+			float broad = min(solid(t - vec2(7.0, 0.0)), solid(t + vec2(7.0, 0.0))), n = vnoise(t * 0.8) * 0.6 + vnoise(t * 0.27) * 0.4;
+			a *= 1.0 - broad * max(smoothstep(n - 0.12, n + 0.12, rim * 0.95 - 0.08), 0.4 * rim);
+			rgb *= 1.0 - 0.45 * rim;
+		}
+	}
+	if (a < 0.004) discard;
 	vec3 n = v_n;
 	float relief = 0.0;
 	// the picture's own relief: bulging at the outline, brighter is higher
