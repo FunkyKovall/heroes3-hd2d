@@ -22,12 +22,14 @@ Nothing is stored: every picture is taken from the running game after the game h
 - A town is a painting, 800 pixels wide, plus one picture per building. For each of the twelve towns (nine without HotA), `tools/towns.py` says how deep every part of the painting is. `src/towns.bin` holds those numbers, and masks for sky, water and windows. It has none of the art in it.
 - With that depth, the town becomes a surface which the camera can move over a little. Sun, shadows, water, smoke, snow, birds and evening light are added on it. Buildings light up under the mouse from the game's own shapes.
 
-## Wake of Gods
-HotA and ERA's Wake of Gods are both built on Shadow of Death 3.2, so most of the code sits at the same addresses. These things differ:
+## Wake of Gods and Complete
+HotA, ERA's Wake of Gods and Complete under HD Mod are all built on Shadow of Death 3.2, so most of the code sits at the same addresses. These things differ:
 - **Heroes on the map:** plugins put more hero classes into the game's tables. So the game's own code is asked which picture belongs to a hero.
 - **Obstacles in battle:** HotA draws them the way it draws creatures, the original game the way it draws missiles. The battlefield's list of obstacles tells them apart.
 - **ERA slows down the message loop:** its hook on `PeekMessageA` sleeps on every second call, and the graphics driver's own threads were caught by it (3 frames a second). Now only the game's thread goes through it.
-- **HD Mod's names:** `HD_WOG.dll` and `era.ini` instead of `HD_HOTA.dll` and `hota.ini`.
+- **HD Mod's names:** `HD_WOG.dll` and `era.ini`, or `HD_SOD.dll` and `sod.ini`, instead of `HD_HOTA.dll` and `hota.ini`.
+- **Where Complete starts:** GOG's `Heroes3.exe` is version 4.0 with other addresses. HD Mod leaves it alone and runs its own copy of 3.2, `_HD3_Data\Heroes3.exe`, with the game folder as the current one. Windows looks for `ddraw.dll` beside the program first, so a copy has to be in `_HD3_Data`.
+- **Without HD Mod** (`h3hota.exe`, for example) our `ddraw.dll` hands DirectDraw on to Windows' own.
 
 ## Light and picture (`src/passes.h`)
 Sun with a shadow map, ambient occlusion, contact shadows, point lights, haze, light shafts, bloom, depth of field, tone mapping, then TAA, DLSS or FSR and sharpening.

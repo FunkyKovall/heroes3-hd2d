@@ -21,6 +21,7 @@ Put a copy of your game into `run\` (`run\`, `work\` and `build\` are ignored by
 - `python tools\h3.py "command; command"` sends more to the running game, `python tools\h3.py stop` ends it.
 - `play.py` checks the mouse on the map and walks a hero, `fight.py` walks into a battle.
 - **Wake of Gods:** set `H3_RUN` to the folder of a copy of the ERA game and `H3_EXE` to `h3era hd.exe`, and the same tools drive that one (the mode goes into its `era.ini`).
+- **Complete:** the same with a copy that has HD Mod (`sod.ini`). Its launcher makes a program that can be started directly: *Create HD exe*, and `H3_EXE` is its name.
 - `H3HD_STRANGER=1` pretends that the game isn't a known one: it has to keep its own picture.
 
 ## The towns' depth

@@ -13,7 +13,8 @@ def wait(c,ok,n=20):
     while time.time()<e:
         if ok(p(c)): return True
         time.sleep(.15)
-wait('frames',lambda r:r.isdigit() and int(r)>3); time.sleep(1.2)
+if not wait('frames',lambda r:r.isdigit() and int(r)>3): sys.exit('no picture: '+h3.log()[-600:])
+time.sleep(1.2)
 p('click 1133 280'); time.sleep(1); p('click 1133 280'); time.sleep(1.3)
 for _ in range(4): # (Begin may come too early)
     p('click 981 753')

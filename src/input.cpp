@@ -103,7 +103,9 @@ static UINT WINAPI h_start(UINT ms) // the game's last call before it reads its 
 {
 	if (GetModuleHandleA("ZDRAW.dll") && at<uint8_t>(0x601a67) == 32) // WoG's own helper tells the game of a screen with 16 bits and makes its pictures so; HD Mod's have 32 here
 		logf("WoG: past ZDRAW.dll %d %d", import_over(nullptr, "GetDeviceCaps", GetDeviceCaps), import_over(nullptr, "DirectDrawCreate", DirectDrawCreate));
-	for (const char* m : { "_HD3_.dll", GetModuleHandleA("HD_WOG.dll") ? "HD_WOG.dll" : "HD_HOTA.dll" }) if (!import_over(m, "EnumDisplaySettingsA", h_modes)) logf("full screen: %s doesn't ask", m);
+	int n = 0;
+	for (const char* m : { "_HD3_.dll", "HD_HOTA.dll", "HD_WOG.dll", "HD_SOD.dll" }) n += GetModuleHandleA(m) && import_over(m, "EnumDisplaySettingsA", h_modes); // (HD Mod has a part for each version of the game)
+	if (n < 2) logf("full screen: only %d ask", n);
 	return timeBeginPeriod(ms);
 }
 void full_screen_init()

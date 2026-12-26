@@ -80,7 +80,7 @@ static void battle()
 	memcpy(h + 0x91, army[0], 56);
 	char* t = town < 0 ? nullptr : *(char**)(at<char*>(0x699538) + 0x21614) + town * 0x168;
 	char* h2 = nullptr;
-	if (s_ground[1] == -2 || GetModuleHandleA("era.dll")) h2 = h + 0x492, memcpy(h2 + 0x91, army[1], 56); // the next hero (WoG's scripts want one)
+	if (s_ground[1] == -2 || !GetModuleHandleA("HotA.dll")) h2 = h + 0x492, memcpy(h2 + 0x91, army[1], 56); // the next hero (WoG's scripts want one, and HD Mod settles a fight without one by itself)
 	if (s_ground[1] == -2) { // two ships: both come aboard
 		for (char* q : { h, h2 }) *(uint32_t*)(q + 0x105) |= 0x40000;
 	}
@@ -114,6 +114,17 @@ static int __fastcall h_cm(void* cm, int, void* m)
 	return o_cm(cm, m);
 }
 
+static std::string callers(const uint32_t* sp) // what looks like a return address, by module
+{
+	std::string s;
+	for (int i = 0, k = 0; i < 1500 && k < 40 && !IsBadReadPtr(sp + i, 4); i++)
+		if (HMODULE q = nullptr; sp[i] > 0x401000 && GetModuleHandleExA(6, (LPCSTR)sp[i], &q) && q && !IsBadReadPtr((void*)(sp[i] - 6), 6) && (*(uint8_t*)(sp[i] - 5) == 0xe8 || *(uint16_t*)(sp[i] - 6) == 0x15ff || *(uint8_t*)(sp[i] - 2) == 0xff || *(uint8_t*)(sp[i] - 3) == 0xff)) {
+			char b[64], f[MAX_PATH];
+			GetModuleFileNameA(q, f, MAX_PATH);
+			sprintf_s(b, "%.12s+%x ", strrchr(f, '\\') + 1, sp[i] - (uint32_t)q), s += b, k++;
+		}
+	return s;
+}
 static std::string command(char* line)
 {
 	char op[32] = "", a[512] = "", b[512] = "", c[512] = "", out[512];
@@ -235,7 +246,7 @@ static std::string command(char* line)
 	}
 	if (o == "mods") {
 		std::string s;
-		for (const char* m : { "HotA.dll", "_HD3_.dll", "HD_HOTA.dll", "HW_HOTA.dll", "HD_VGL2.dll", "patcher_x86.dll", "h3alloc.dll", "HD_MCR.dll", "HD_ES.dll" }) sprintf(out, "%s %p ", m, GetModuleHandleA(m)), s += out;
+		for (const char* m : { "HotA.dll", "_HD3_.dll", "HD_HOTA.dll", "HW_HOTA.dll", "HD_SOD.dll", "HW_SOD.dll", "HD_WOG.dll", "HD_VGL2.dll", "patcher_x86.dll", "h3alloc.dll", "HD_MCR.dll", "HD_ES.dll" }) sprintf(out, "%s %p ", m, GetModuleHandleA(m)), s += out;
 		return s;
 	}
 	if (o == "u32") {
@@ -342,12 +353,10 @@ static std::string command(char* line)
 		cx.ContextFlags = CONTEXT_FULL;
 		SuspendThread(t), GetThreadContext(t, &cx);
 		sprintf(out, "eip %lx: ", cx.Eip);
-		std::string s = out;
-		const uint32_t* sp = (const uint32_t*)cx.Esp;
-		for (int i = 0, n = 0; i < 4000 && n < 30 && !IsBadReadPtr(sp + i, 4); i++)
-			if (sp[i] > 0x401000 && sp[i] < 0x639000) sprintf(out, "%x ", sp[i]), s += out, n++;
+		std::vector<uint32_t> st(1500); // (copied: asking for modules while it holds the loader's lock would hang)
+		for (size_t i = 0; i < st.size() && !IsBadReadPtr((uint32_t*)cx.Esp + i, 4); i++) st[i] = ((uint32_t*)cx.Esp)[i];
 		ResumeThread(t), CloseHandle(t);
-		return s;
+		return out + callers(st.data());
 	}
 	if (o == "quit") TerminateProcess(GetCurrentProcess(), 0);
 	return "what?";
@@ -421,15 +430,7 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS* e)
 	char n[MAX_PATH] = "?";
 	GetModuleHandleExA(6, (LPCSTR)e->ExceptionRecord->ExceptionAddress, &m), GetModuleFileNameA(m, n, MAX_PATH);
 	logf("CRASH %08lx at %p in %s + %x (%p)", e->ExceptionRecord->ExceptionCode, e->ExceptionRecord->ExceptionAddress, n, (uint32_t)e->ExceptionRecord->ExceptionAddress - (uint32_t)m, (void*)(e->ExceptionRecord->NumberParameters > 1 ? e->ExceptionRecord->ExceptionInformation[1] : 0));
-	const uint32_t* sp = (const uint32_t*)e->ContextRecord->Esp;
-	std::string s;
-	for (int i = 0, k = 0; i < 600 && k < 30 && !IsBadReadPtr(sp + i, 4); i++)
-		if (HMODULE q = nullptr; sp[i] > 0x401000 && GetModuleHandleExA(6, (LPCSTR)sp[i], &q) && q && !IsBadReadPtr((void*)(sp[i] - 5), 5) && *(uint8_t*)(sp[i] - 5) == 0xe8) {
-			char b[64], f[MAX_PATH];
-			GetModuleFileNameA(q, f, MAX_PATH);
-			sprintf_s(b, "%.12s+%x ", strrchr(f, '\\') + 1, sp[i] - (uint32_t)q), s += b, k++;
-		}
-	logf("stack: %s", s.c_str());
+	logf("stack: %s", callers((const uint32_t*)e->ContextRecord->Esp).c_str());
 	TerminateProcess(GetCurrentProcess(), 3);
 	return EXCEPTION_EXECUTE_HANDLER;
 }

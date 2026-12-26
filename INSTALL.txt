@@ -4,7 +4,9 @@ https://github.com/flamacore/heroes3-hd2d
 heroes3-hd2d-setup.exe on the same page does all of this for you. This zip is for
 those who would rather do it themselves.
 
-You need Heroes III with HD Mod and one of these. Start the game once before you go on.
+You need one of these. Start the game once with HD Mod before you go on.
+  - Heroes III Complete with HD Mod installed into its folder, which is free:
+    https://sites.google.com/site/heroes3hd/eng/download
   - Horn of the Abyss: the game folder has "h3hota HD.exe" in it
   - Wake of Gods, as the ERA package: the game folder has "h3era HD.exe" in it
 
@@ -12,13 +14,19 @@ Install
 1. Close the game. If there is a ddraw.dll in the game folder already (from another
    program), rename it to ddraw.dll.before-hd.
 2. Copy ddraw.dll, h3rt.exe and h3rt_nvngx.dll_forwarder.dll into the game folder.
-3. Open _HD3_Data\Settings\hota.ini (Wake of Gods: era.ini) with Notepad, note down the number in the line
+   Complete only: copy ddraw.dll into _HD3_Data as well (HD Mod starts the game from there).
+3. Open _HD3_Data\Settings\hota.ini (Wake of Gods: era.ini, Complete: sod.ini) with
+   Notepad, note down the number in the line
        <Graphics.v2.Mode> = 5
    and make it 4. That is HD Mod's 32-bit DirectDraw, which is where this renderer
    takes over.
 4. DLSS (optional, NVIDIA RTX cards): put NVIDIA's nvngx_dlss.dll in the folder too,
    from https://github.com/NVIDIA/DLSS (lib/Windows_x86_64/rel/). It isn't included.
-5. Start the game as usual ("h3hota HD.exe" or "h3era HD.exe").
+5. AMD FSR (optional, for other cards): put amd_fidelityfx_loader_dx12.dll and
+   amd_fidelityfx_upscaler_dx12.dll in the folder too, from
+   https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK
+   (Kits/FidelityFX/signedbin, version 2.4). They aren't included either.
+6. Start the game as usual ("h3hota HD.exe" or "h3era HD.exe"; Complete: HD_Launcher.exe).
 
 In the game
   Ctrl+O            settings
@@ -29,8 +37,9 @@ In the game
   Middle button     turns the view in battles; twice puts it back
   F11               screenshot, into the Screenshots folder
 
-Remove: delete the three files (and nvngx_dlss.dll, h3hd.ini, h3hd.log, h3rt.log), put
-your old ddraw.dll back if you had one, and the old number into hota.ini or era.ini.
+Remove: delete the three files (Complete: and _HD3_Data\ddraw.dll), nvngx_dlss.dll,
+h3hd.ini, h3hd.log and h3rt.log, put your old ddraw.dll back if you had one, and the
+old number into hota.ini, era.ini or sod.ini.
 
 Problems: h3hd.log and h3rt.log in the game folder say what was found and why something
 is off. Please attach both to an issue on GitHub.

@@ -1,6 +1,6 @@
 # Heroes III HD-2D
 
-**A modern renderer for _Heroes of Might and Magic III_ with _Horn of the Abyss_ or _Wake of Gods_: the adventure map, the battles and
+**A modern renderer for _Heroes of Might and Magic III_, for _Complete_, _Horn of the Abyss_ and _Wake of Gods_: the adventure map, the battles and
 every town as living 3D scenes, with sunlight, real shadows, moving water, ray tracing and DLSS. Every creature, hero, town and
 map object is still the picture its artists painted.**
 
@@ -57,7 +57,7 @@ finished picture, as in any other game.
 - ⚔️ **Battles in a real field:** trees, rocks and cliffs all around, for every kind of ground. Turn the view with the middle mouse button.
 - 🏰 **Sieges with real castles:** walls, towers, gate and moat in 3D, in the style of each town, and they break as the siege goes on.
 - 🏘️ **Every town, full screen:** depth, sunlight, water, smoke, snow and birds, in all twelve of HotA, with Cove, Factory and Bulwark, and the nine of
-  Wake of Gods. Late in the week
+  Complete and Wake of Gods. Late in the week
   evening comes, and the windows light up.
 - 🌙 **Day and night as you like:** the sun moves with the days of the week. Pull it down to 0, and only fires, lamps and magic light the world.
 - 💡 **Ray tracing (optional, DXR 1.1):** traced shadows, ambient occlusion, bounced light and reflections in the water.
@@ -88,6 +88,14 @@ finished picture, as in any other game.
   <br><sub>The unexplored world.</sub>
 </p>
 
+### Heroes III Complete
+
+New in version 0.1.8: it works with the original game too, without any add-on. All you need besides it is HD Mod.
+
+| The map | A siege |
+|:---:|:---:|
+| <img src="docs/media/complete-map.webp" width="400" alt="Coasts with castles, a lighthouse, windmills and a mermaid in a moving sea"> | <img src="docs/media/complete-siege.webp" width="400" alt="An army before the walls, towers and moat of a stone castle"> |
+
 ### Wake of Gods
 
 | The map | A battle, with commanders and Lords of Thunder |
@@ -105,7 +113,7 @@ finished picture, as in any other game.
 | **Sea** | <img src="docs/media/fx-sea-off.webp" width="360" alt="Islands, as the game draws them"> | <img src="docs/media/fx-sea-on.webp" width="360" alt="The same islands in a moving sea"> |
 | **Lava** | <img src="docs/media/fx-lava-off.webp" width="360" alt="Lava land, as the game draws it"> | <img src="docs/media/fx-lava-on.webp" width="360" alt="The same land lit by its lava"> |
 
-<sub>The town, battle and siege pairs, the volcano and the Wake of Gods pictures use the standard settings, with DLSS except for Wake of Gods. The
+<sub>The town, battle and siege pairs, the volcano, the Complete and the Wake of Gods pictures use the standard settings, with DLSS except for Wake of Gods. The
 Bulwark clip and the smoke over the unexplored show the paler standard settings of version 0.1.6. Everything else was filmed in play at 2560×1440, with light
 settings close to today's standard ones, ray tracing and DLAA. The unofficial DLSS 5 model is off in every picture on this page.</sub>
 
@@ -113,21 +121,23 @@ settings close to today's standard ones, ray tracing and DLAA. The unofficial DL
 
 ## Installation
 
-You need Heroes III with HD Mod and one of these two:
+You need one of these three:
 
-- **[Horn of the Abyss](https://h3hota.com/en/download)**: your game folder has `h3hota HD.exe` in it.
-- **[Wake of Gods, as the ERA package](https://github.com/ERA-Projects/era-project-eng)**: your game folder has `h3era HD.exe` in it.
+- **Heroes III Complete**, with [HD Mod](https://sites.google.com/site/heroes3hd/eng/download) installed into its folder. HD Mod is free.
+- **[Horn of the Abyss](https://h3hota.com/en/download)** with HD Mod: your game folder has `h3hota HD.exe` in it.
+- **[Wake of Gods, as the ERA package](https://github.com/ERA-Projects/era-project-eng)**, with HD Mod: your game folder has `h3era HD.exe` in it.
 
 1. **Download [heroes3-hd2d-setup.exe](https://github.com/flamacore/heroes3-hd2d/releases/latest/download/heroes3-hd2d-setup.exe)** and start it.
-2. **Click Install.** It finds the game by itself, and if you have both, you choose. On an RTX card it also offers to get DLSS from NVIDIA.
-3. **Play** the way you always do.
+2. **Click Install.** It finds the game by itself, and if you have several, you choose. On an RTX card it also offers to get DLSS from NVIDIA.
+3. **Play** the way you always do. (Complete: start it with `HD_Launcher.exe`.)
 
 **Windows may say "Windows protected your PC"**, because the file isn't signed: certificates cost money every year, and this is a free hobby
 project. Click *More info*, then *Run anyway*. If you'd rather not, `heroes3-hd2d-manual.zip` on the
 [release page](https://github.com/flamacore/heroes3-hd2d/releases/latest) has the same files and the steps to do it by hand, and all of the
 source code is here.
 
-**What it changes:** it puts three files into the game folder and switches HD Mod to its 32-bit DirectDraw mode. Saves, maps and the game's own files
+**What it changes:** it puts three files into the game folder (for Complete also a copy of one of them into `_HD3_Data`, from where HD Mod starts that
+game) and switches HD Mod to its 32-bit DirectDraw mode. Saves, maps and the game's own files
 are not touched.
 
 **Update:** run the new installer over the old version. **Remove:** run it again and click *Remove*.
@@ -136,8 +146,8 @@ are not touched.
 
 | | |
 |---|---|
-| **Game** | Heroes III Complete (or Shadow of Death) with HD Mod, and Horn of the Abyss or Wake of Gods (ERA). Tested with HotA 1.8.1 and with the ERA package 2.306, both plain and with the Knightmare Kingdoms mods. If an update changes the parts of the game it depends on, it keeps out of the way and you see the game's own picture until there is a new version here. Ubisoft's _HD Edition_ on Steam doesn't work, because it can't run either of them. |
-| **GPU** | OpenGL 4.6. Ray tracing needs DirectX Raytracing 1.1 (NVIDIA RTX 20 series or later, AMD RX 6000 or later). DLSS needs an NVIDIA RTX GPU, FSR 4 an AMD RX 6000 or later. On Intel graphics ray tracing stays off, because the Intel driver tested refuses the pictures shared with the ray tracer. Developed on an RTX 4080 SUPER; **other graphics cards are untested**, so please report how it goes. |
+| **Game** | Heroes III with HD Mod: Complete, Horn of the Abyss or Wake of Gods (ERA). Tested with GOG's Complete and HD Mod 5.8, with HotA 1.8.1 and with the ERA package 2.306, both plain and with the Knightmare Kingdoms mods. If an update changes the parts of the game it depends on, it keeps out of the way and you see the game's own picture until there is a new version here. Ubisoft's _HD Edition_ on Steam doesn't work, because HD Mod doesn't run on it. |
+| **GPU** | OpenGL 4.6. Ray tracing needs DirectX Raytracing 1.1 (NVIDIA RTX 20 series or later, AMD RX 6000 or later). DLSS needs an NVIDIA RTX GPU, FSR 4 an AMD RX 6000 or later. On Intel graphics ray tracing stays off, because the Intel driver tested refuses the pictures shared with the ray tracer. Developed on an RTX 4080 SUPER, and AMD FSR also tried on an RX 9070 XT by the one who wrote it; **other graphics cards are untested**, so please report how it goes. |
 | **OS** | Windows 10 or 11, 64-bit. |
 
 ## Controls
@@ -203,7 +213,8 @@ If you have NVIDIA's `nvngx_dlssnr.dll` from the DLSS 5 tool you use, put it in 
 - **Sprites are still sprites:** creatures, heroes and buildings are the game's own pictures standing in the scene. Very close up you see the
   original pixels.
 - **Towns have a fixed view.** They are paintings with depth, so the camera moves in them only a little.
-- **Wake of Gods needs ERA.** The old stand-alone version (3.58) and plain Shadow of Death are untested, and the installer doesn't look for them. There are
+- **HD Mod is a must.** Started without it, the game keeps its own picture.
+- **Wake of Gods needs ERA.** The old stand-alone version (3.58) is untested, and the installer doesn't look for it. There are
   many mods for ERA, and only a few of them were tried. ERA 3.0 isn't out yet, so it is untested too.
 - **If you pick another graphics mode in HD Mod's launcher,** this renderer stays off. Run the installer again to bring it back.
 
@@ -215,7 +226,7 @@ name: change it if you don't want it public.
 
 ## How it works
 
-`ddraw.dll` stands in for DirectDraw and hooks the game's drawing functions, over the changes of HotA, ERA and HD Mod. While the game draws, every
+`ddraw.dll` stands in for DirectDraw and hooks the game's drawing functions, over the changes of HD Mod, HotA and ERA. While the game draws, every
 picture is recorded with its place in the world, and the renderer builds the scene from that. The mouse goes the other way: a ray from your
 cursor finds the spot in the scene, and the game is handed the pixel that means the same place in its own flat view.
 
@@ -227,7 +238,7 @@ helper): [docs/BUILDING.md](docs/BUILDING.md).
 - **[Horn of the Abyss](https://h3hota.com)** is the work of the HotA Crew, _In the Wake of Gods_ of the WoG Team, and
   **[ERA](https://github.com/ERA-Projects/era-project-eng)** of Berserker and the ERA Project. **[HD Mod](https://sites.google.com/site/heroes3hd/eng)** is the work of
   Alexander Barinov. _Heroes of Might and Magic III_ was made by New World Computing and published by The 3DO Company in 1999.
-- Renderer made by flamacore. The same treatment, for other games: [Median XL HD-2D](https://github.com/flamacore/d2gl-mxl-hd),
+- Renderer made by flamacore. AMD FSR support by [nomenon](https://github.com/nomenon). The same treatment, for other games: [Median XL HD-2D](https://github.com/flamacore/d2gl-mxl-hd),
   [Red Alert 2 HD-2D](https://github.com/flamacore/redalert2-recomp-hd), [Cossacks HD](https://github.com/flamacore/cossacks-hd),
   [Populous: The Beginning HD](https://github.com/flamacore/poptb-hd), [Unreal Tournament RTX](https://github.com/flamacore/ut-rtx),
   [Space Cadet HD](https://github.com/flamacore/space-cadet-hd), [tpw-rtx](https://github.com/flamacore/tpw-rtx).

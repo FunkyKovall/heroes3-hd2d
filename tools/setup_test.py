@@ -4,6 +4,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(ROOT, 'dist', 'heroes3-hd2d-setup.exe')
 OURS = {'ddraw.dll': 'build/ddraw.dll', 'h3rt.exe': 'helper/bin/h3rt.exe', 'h3rt_nvngx.dll_forwarder.dll': 'helper/bin/h3rt_nvngx.dll_forwarder.dll'}
 SET = os.path.join('_HD3_Data', 'Settings')
+DD = os.path.join('_HD3_Data', 'ddraw.dll')
 TEXT = '<Lang> = 1\r\n<Graphics.v2.Mode> = %s\r\n<Name> = J\xfcrgen \xa9\r\n'.encode('latin1')
 top = tempfile.mkdtemp(prefix='h3hd-setup-')
 n = 0
@@ -15,13 +16,14 @@ def run(*a):
     return r.returncode, r.stdout.decode('utf8').strip()
 def game(name, mode=b'5', ini=True, exe=True, of='hota'):
     d = os.path.join(top, name); os.makedirs(os.path.join(d, SET), exist_ok=True)
-    if exe: wr(b'x', d, 'h3%s HD.exe' % of)
-    wr(b'x', d, 'h3%s.exe' % of)
-    for k in ('hota', 'era'): wr(TEXT.replace(b'%s', b'-1'), d, SET, '#default#%s.ini' % k) # (HD Mod brings them all)
+    if exe: wr(b'x', d, '_HD3_Data', 'Heroes3.exe'); wr(b'x', d, 'HD_Launcher.exe') # (HD Mod's own, whatever the game)
+    if exe and of != 'sod': wr(b'x', d, 'h3%s HD.exe' % of)
+    wr(b'x', d, 'Heroes3.exe' if of == 'sod' else 'h3%s.exe' % of)
+    for k in ('hota', 'era', 'sod'): wr(TEXT.replace(b'%s', b'-1'), d, SET, '#default#%s.ini' % k) # (HD Mod brings them all)
     if ini: wr(TEXT.replace(b'%s', mode), d, SET, of + '.ini')
     return d
 def all_of(d): return {os.path.relpath(os.path.join(p, f), d): rd(p, f) for p, _, fs in os.walk(d) for f in fs}
-def ours(d): return all(rd(d, f) == rd(ROOT, s) for f, s in OURS.items())
+def ours(d, both=False): return all(rd(d, f) == rd(ROOT, s) for f, s in OURS.items()) and both == os.path.exists(os.path.join(d, DD)) and (not both or rd(d, DD) == rd(d, 'ddraw.dll'))
 def ok(what, c, *info):
     global n
     n += not c
@@ -45,6 +47,15 @@ try:
     ok('both in one folder: both set', r[0] == 0 and rd(d, SET, 'era.ini') == rd(d, SET, 'hota.ini') == TEXT.replace(b'%s', b'4'), r)
     r = run('--remove', d); ok('... and both back as they were', r[0] == 0 and all_of(d) == was, r)
     d = game('wog without HD Mod', exe=False, of='era'); r = run('--install', d); ok('Wake of Gods without HD Mod: refused', r[0] == 1 and 'h3era HD.exe' in r[1], r)
+
+    d = game('complete', ini=False, of='sod'); was = all_of(d); r = run('--install', d)
+    ok("Complete: installed, also beside HD Mod's copy of the game", r[0] == 0 and ours(d, True) and rd(d, SET, 'sod.ini') == TEXT.replace(b'%s', b'4') and not os.path.exists(os.path.join(d, SET, 'hota.ini')), r)
+    r = run('--install', d); ok('... updated', r[0] == 0 and ours(d, True) and not [f for f in all_of(d) if 'ddraw.dll.' in f], r)
+    r = run('--remove', d); was[os.path.join(SET, 'sod.ini')] = TEXT.replace(b'%s', b'-1'); ok('... and removed', r[0] == 0 and all_of(d) == was, r, sorted(set(all_of(d)) ^ set(was)))
+    d = game('complete with a wrapper', of='sod'); wr(b'theirs', d, DD); was = all_of(d); r = run('--install', d); ok("... a ddraw.dll in there is put aside", r[0] == 0 and ours(d, True), r); r = run('--remove', d); ok('... and comes back', r[0] == 0 and all_of(d) == was, r)
+    d = game('hota and complete'); game('hota and complete', b'0', of='sod'); was = all_of(d); r = run('--install', d); ok('Horn of the Abyss and Complete played in one folder: both', r[0] == 0 and ours(d, True) and rd(d, SET, 'sod.ini') == rd(d, SET, 'hota.ini') == TEXT.replace(b'%s', b'4'), r)
+    r = run('--remove', d); ok('... and both back as they were', r[0] == 0 and all_of(d) == was, r)
+    d = game('complete without HD Mod', exe=False, of='sod'); was = all_of(d); r = run('--install', d); ok('Complete without HD Mod: refused, with its address', r[0] == 1 and 'heroes3hd/eng/download' in r[1] and all_of(d) == was, r)
 
     d = game('wrapper'); wr(b'another wrapper', d, 'ddraw.dll'); was = all_of(d)
     r = run('--install', d); ok("another program's ddraw.dll is put aside", r[0] == 0 and ours(d) and rd(d, 'ddraw.dll.before-hd') == b'another wrapper', r)

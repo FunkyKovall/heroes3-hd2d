@@ -219,10 +219,16 @@ struct DDraw : IDirectDraw7 {
 
 const Tests* g_tests;
 
-extern "C" HRESULT WINAPI DirectDrawCreate(GUID*, LPDIRECTDRAW* out, IUnknown*)
+extern "C" HRESULT WINAPI DirectDrawCreate(GUID* id, LPDIRECTDRAW* out, IUnknown* outer)
 {
 	HMODULE m = nullptr;
 	char n[MAX_PATH] = "?";
+	if (!GetModuleHandleA("_HD3_.dll")) { // the game started without HD Mod: Windows' own, as if we weren't here
+		GetSystemDirectoryA(n, MAX_PATH);
+		auto real = (decltype(&DirectDrawCreate))GetProcAddress(LoadLibraryA((std::string(n) + "\\ddraw.dll").c_str()), "DirectDrawCreate");
+		logf("no HD Mod: DirectDraw is left to Windows");
+		return real ? real(id, out, outer) : DDERR_GENERIC;
+	}
 	GetModuleHandleExA(6, (LPCSTR)_ReturnAddress(), &m), GetModuleFileNameA(m, n, MAX_PATH);
 	logf("DirectDrawCreate from %s", n);
 	*out = (LPDIRECTDRAW)&s_dd;
@@ -239,6 +245,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID)
 	GetModuleFileNameA(nullptr, path, MAX_PATH);
 	g_dir = path;
 	g_dir.resize(g_dir.find_last_of("\\/") + 1);
+	if (const size_t n = g_dir.size(); n > 11 && !_stricmp(g_dir.c_str() + n - 11, "\\_HD3_Data\\")) g_dir.resize(n - 10); // (Complete: HD Mod starts its own copy of the game in there)
 	InitializeCriticalSection(&g_logcs);
 	g_log = fopen((g_dir + "h3hd.log").c_str(), "w");
 	g_test = g_tests && getenv("H3HD_TEST");

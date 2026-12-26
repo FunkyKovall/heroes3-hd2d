@@ -1,7 +1,7 @@
 // The game's side of the map: instead of its painter, everything in sight is read from the game's own tables (the same ones
 // the painter used, function by function) and handed to the renderer. Its picture gets a key colour there, so that what the
 // game puts over the map later, dialogs and texts, still shows.
-// Addresses: h3hota.exe (HotA 1.8) and h3era.exe (WoG), both the code of Shadow of Death 3.2 with changes; HD Mod's own hooks stay in place.
+// Addresses: h3hota.exe (HotA 1.8), h3era.exe (WoG) and HD Mod's own Heroes3.exe (Complete), all the code of Shadow of Death 3.2 with changes; HD Mod's own hooks stay in place.
 #include "scene.h"
 #include "config.h"
 #include <algorithm>
@@ -589,8 +589,8 @@ static std::shared_ptr<World> gather(const char* adv, int X, int Y, int Z)
 		const uint32_t uid = 0x10000 + id * 4;
 		const size_t from = list.size();
 		if (*(uint32_t*)(h + 0x105) & 0x40000) {
-			const char* q = *(char**)(MAINP + *(uint32_t*)0x4ce5c5);
-			const char* e = *(char**)(MAINP + *(uint32_t*)0x4ce5c5 + 4);
+			const char* q = *(char**)(MAINP + *(uint32_t*)0x4106e1); // (the number as the map's own painter has it: HD Mod's part for Complete covers the one at 4ce5c5)
+			const char* e = *(char**)(MAINP + *(uint32_t*)0x4106e1 + 4);
 			for (; q < e; q += 0x28)
 				if (q[0x18] && *(int*)(q + 0x20) == id && q[0x24]) break;
 			const int kind = q < e ? q[0x1a] : 0;
@@ -633,7 +633,7 @@ static std::shared_ptr<World> gather(const char* adv, int X, int Y, int Z)
 			if ((t.what == 0x22 || t.what == 8) && t.flags & 0x10 && t.setup != -1) {
 				if (t.what == 0x22) hero(t.setup, x * 32.f, y * 32.f, *(uint8_t*)(heroes + t.setup * 0x492 + 0x47), -1, false);
 				else if (s_boats) {
-					const char* b = *(char**)(MAINP + *(uint32_t*)0x4ce5c5) + t.setup * 0x28;
+					const char* b = *(char**)(MAINP + *(uint32_t*)0x4106e1) + t.setup * 0x28;
 					static const uint8_t GROUP[8] = { 0, 1, 2, 3, 4, 3, 2, 1 };
 					const int face = b[0x1b] & 7;
 					put(*(Def**)(adv + s_boats + b[0x1a] * 4), GROUP[face], 0, -1, nullptr, x * 32.f - 32, y * 32.f + 32, face > 4 ? 128 : 0, 8, 0, { 0, y, 2, x, 0 });
@@ -771,7 +771,7 @@ bool picture_is_map(float x, float y) // nothing of the interface there
 	return X >= 0 && Y >= 0 && X < s_pw && Y < s_ph && s_pmap && (s_pic[(size_t)Y * s_pw + X] & 0xffffff) == KEY;
 }
 
-// The functions of the game's that are called here begin as they did in HotA 1.8.1 and ERA's WoG, or with another mod's jump
+// The functions of the game's that are called here begin as they did in HotA 1.8.1, ERA's WoG and HD Mod's Complete, or with another mod's jump
 static bool known()
 {
 	static const uint32_t F[][2] = { { 0x403f20, 0x56ec8b55 }, { 0x40de10, 0x83ec8b55 }, { 0x40e2c0, 0x83ec8b55 }, { 0x40f250, 0x8bf18b56 }, { 0x40f350, 0x83ec8b55 }, { 0x40fc80, 0x8b1e518b }, { 0x415d40, 0x56ec8b55 },
@@ -782,7 +782,7 @@ static bool known()
 }
 bool record_init()
 {
-	if (!known() || !(o_draw = (draw_t)hook_over(0x40f350, h_draw))) { logf("this isn't the game I know (HotA 1.8.1 or WoG with ERA): its own picture stays"); return false; } // (over HD Mod's painter)
+	if (!known() || !(o_draw = (draw_t)hook_over(0x40f350, h_draw))) { logf("this isn't the game I know (HD Mod with HotA 1.8.1, WoG with ERA or Complete): its own picture stays"); return false; } // (over HD Mod's painter)
 	logf("map painter: %p, was %p", h_draw, o_draw);
 	battle_init();
 	return true;
