@@ -280,6 +280,28 @@ static std::vector<Moved> s_moved; // the first: the bar below the field
 
 typedef void(__thiscall* pcx_t)(char*, int, int, int, int, void*, int, int, int, int, int, int);
 static pcx_t o_pcx8, o_pcx16;
+static bool readable(const char* a, const char* e)
+{
+	MEMORY_BASIC_INFORMATION m;
+	return VirtualQuery(a, &m, sizeof(m)) && m.State == MEM_COMMIT && !(m.Protect & (PAGE_NOACCESS | PAGE_GUARD)) && e <= (char*)m.BaseAddress + m.RegionSize;
+}
+// Some plugins draw a picture wider than it is: a dialog's marble, 640 from 256 pixels. Its lines run on into the next ones, which looks right, but the last ones run past
+// its end, and the game crashes if no memory follows (ERA: Knightmare Kingdoms' Skirmish, at the start of a game). Then those go on at its top.
+static void pcx8(char* p, int sx, int sy, int w, int h, void* buf, int x, int y, int W, int H, int pitch, int key)
+{
+	const int ph = *(int*)(p + 0x28), scan = *(int*)(p + 0x2c), size = scan * ph;
+	const char* px = *(char**)(p + 0x30);
+	int n = h; // lines as they are
+	if (w > 0 && h > 0 && sx >= 0 && sy >= 0 && scan > 0 && ph > 0 && (sy + h - 1) * scan + sx + w > size && !readable(px + size - 1, px + (sy + h - 1) * scan + sx + w))
+		n = size < sx + w ? 0 : std::clamp((size - sx - w) / scan + 1 - sy, 0, h);
+	o_pcx8(p, sx, sy, w, n, buf, x, y, W, H, pitch, key);
+	for (int j = n; j < h; j++)
+		for (int i = 0, m; i < w; i += m) {
+			const int at = (sy + j) * scan + sx + i;
+			m = std::min(w - i, scan - at % scan);
+			o_pcx8(p, at % scan, at / scan % ph, m, 1, buf, x + i, y + j, W, H, pitch, key);
+		}
+}
 static void __fastcall h_pcx8(char* p, int, int sx, int sy, int w, int h, void* buf, int x, int y, int W, int H, int pitch, int key)
 {
 	if (to_field(buf, x, y, w, h) && ours() && s_on) { // pieces of a town: ours stands there (nature.cpp)
@@ -288,7 +310,7 @@ static void __fastcall h_pcx8(char* p, int, int sx, int sy, int w, int h, void* 
 		if (q) add(q, x - s_x0, y - s_y0, w, false, q->y + q->i.h - 3 - 12, -1e9f, 0, 0, 2, 0, false);
 		return;
 	}
-	o_pcx8(p, sx, sy, w, h, buf, x, y, W, H, pitch, key);
+	pcx8(p, sx, sy, w, h, buf, x, y, W, H, pitch, key);
 	const void* scr = *(void**)(SCREEN + 0x30);
 	if (buf == scr && w >= 60 && w <= 100 && h >= 60 && h < 500 && battle_on() && (x + w <= s_x0 || x >= s_x0 + PAINT_W) && x >= 0 && y >= 0 && x + w <= W && y + h <= H) { // HD Mod's panels beside the field
 		auto it = std::find_if(s_moved.begin(), s_moved.end(), [&](const Moved& m) { return m.x == x && m.y == y; });
