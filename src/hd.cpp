@@ -524,7 +524,7 @@ GLuint hd_render(const World& a, const World& b, float t, int ow, int oh, double
 {
 	const auto& h = cfg;
 	static const float DLSS[6] = { 1, 1, .6667f, .58f, .5f, .3333f };
-	const bool dlss = h.dlss > 0 && !h.debug && rt_dlss();
+	const int dlss = h.dlss > 0 && !h.debug ? rt_dlss(h.upscaler) : 0; // 1 DLSS, 2 FSR
 	const float scale = dlss ? DLSS[std::clamp(h.dlss, 1, 5)] : std::clamp(h.render_scale, .25f, 2.f);
 	const int sw = std::max(64, (int)(ow * scale + .5f)), sh = std::max(64, (int)(oh * scale + .5f));
 	const float time = (float)fmod(now, 3600.0);
@@ -1114,9 +1114,9 @@ GLuint hd_render(const World& a, const World& b, float t, int ow, int oh, double
 	bool aa = false;
 	if (dlss && helper) {
 		target(t_dlss, ow, oh, { GL_RGBA8 });
-		aa = rt_present(t_ldr.fbo, t_guide.fbo, t_dlss.fbo, jpx, -jpy, !reproj_ok, h.dlss5 != 0, nr);
+		aa = rt_present(t_ldr.fbo, t_guide.fbo, t_dlss.fbo, dlss, jpx, -jpy, !reproj_ok, h.dlss5 && dlss == 1, nr, s_cam.fov, dt * 1000);
 	}
-	s_aa = aa ? h.dlss5 ? "DLSS 5" : "DLSS" : h.taa ? "TAA" : "none";
+	s_aa = aa ? dlss == 2 ? "FSR" : h.dlss5 ? "DLSS 5" : "DLSS" : h.taa ? "TAA" : "none";
 	prof("dlss");
 	auto sharpen = [&](int w, int hh) {
 		if (h.sharpen <= 0) return;

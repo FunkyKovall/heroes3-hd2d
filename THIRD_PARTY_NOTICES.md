@@ -6,8 +6,9 @@
 | [GLEW](https://github.com/nigels-com/glew): OpenGL loading | `vendor/include/GL`, `vendor/lib/glew32s.lib` | Modified BSD, Mesa 3-D (MIT) and Khronos (MIT) ([LICENSE.txt](vendor/include/GL/LICENSE.txt)) |
 | [stb_image, stb_image_write](https://github.com/nothings/stb) (Sean Barrett): screenshots | `vendor/include/stb` | MIT or public domain ([LICENSE.txt](vendor/include/stb/LICENSE.txt)) |
 | [NVIDIA DLSS SDK](https://github.com/NVIDIA/DLSS) (NGX): `h3rt.exe` links `nvsdk_ngx_s.lib` | not included; set `DLSS_SDK` to build | [NVIDIA RTX SDKs licence](https://github.com/NVIDIA/DLSS/blob/main/LICENSE.txt) |
+| [AMD FSR SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK): `h3rt.exe` is built with its headers | not included; set `FSR_SDK` to build | MIT (headers) |
 
-NVIDIA's runtime DLLs (`nvngx_dlss.dll`, `nvngx_dlssnr.dll`) are not part of this repository or its releases. If you ask it to, the
+NVIDIA's runtime DLLs (`nvngx_dlss.dll`, `nvngx_dlssnr.dll`) and AMD's (`amd_fidelityfx_loader_dx12.dll`, `amd_fidelityfx_upscaler_dx12.dll`) are not part of this repository or its releases. If you ask it to, the
 installer downloads `nvngx_dlss.dll` from NVIDIA's own repository and checks its SHA-256.
 
 The layout of some of the game's structures was looked up in [H3API](https://github.com/RoseKavalier/H3API) (RoseKavalier, MIT).
