@@ -21,6 +21,9 @@ static struct { // the imported images of one generation
 const char* rt_status()
 {
 	if (s_sh && !s_dead && s_sh->message[0]) s_status = s_sh->message;
+	if (s_sh && !s_dead && s_sh->status && cfg.dlss && cfg.upscaler && !rt_dlss(cfg.upscaler)) // the player's choice isn't what runs
+		return cfg.upscaler == 2 ? "AMD FSR can't run: it needs AMD's two amd_fidelityfx DLLs in the game folder"
+			: "NVIDIA DLSS can't run: it needs an RTX card and nvngx_dlss.dll in the game folder";
 	return s_status.c_str();
 }
 int rt_dlss(int want)

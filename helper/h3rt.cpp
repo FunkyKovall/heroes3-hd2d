@@ -874,7 +874,10 @@ static void frame_present(const H3rtFrame& f, UINT a) // DLSS or FSR on the lit 
 	copy_inputs(H3RT_COLOR, H3RT_GEOM);
 	bool done = false;
 	static uint32_t was;
-	if (was != f.dlss) dlssFresh = fsrFresh = true, was = f.dlss; // the other one's history is old
+	if (was != f.dlss) { // the other one's history is old, and so is its line in the menu
+		if (was) note("%s", f.dlss == 2 ? fsrSaid : "DLSS ready");
+		dlssFresh = fsrFresh = true, was = f.dlss;
+	}
 	if (f.dlss == 2 ? fsr_ready() : f.dlss && dlss_ready()) {
 		const auto SR = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 		transition(color, D3D12_RESOURCE_STATE_COMMON, SR), transition(depth, D3D12_RESOURCE_STATE_COMMON, SR), transition(motion, D3D12_RESOURCE_STATE_COMMON, SR);
