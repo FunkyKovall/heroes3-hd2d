@@ -627,13 +627,13 @@ bool cut(out float shine)
 void main() { float s; if (cut(s)) discard; }
 #else
 float h31(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
-float noise3(vec3 p)
+float vnoise3(vec3 p)
 {
 	vec3 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
 	return mix(mix(mix(h31(i), h31(i + vec3(1, 0, 0)), u.x), mix(h31(i + vec3(0, 1, 0)), h31(i + vec3(1, 1, 0)), u.x), u.y),
 		mix(mix(h31(i + vec3(0, 0, 1)), h31(i + vec3(1, 0, 1)), u.x), mix(h31(i + vec3(0, 1, 1)), h31(i + vec3(1, 1, 1)), u.x), u.y), u.z);
 }
-float stone(vec3 p) { return noise3(p * vec3(0.06, 0.06, 0.10)) * 0.42 + noise3(p * 0.21 + 7.0) * 0.3 + noise3(p * 0.63) * 0.18 + noise3(p * 1.7) * 0.10; }
+float stone(vec3 p) { return vnoise3(p * vec3(0.06, 0.06, 0.10)) * 0.42 + vnoise3(p * 0.21 + 7.0) * 0.3 + vnoise3(p * 0.63) * 0.18 + vnoise3(p * 1.7) * 0.10; }
 void main()
 {
 	float shine;
@@ -649,10 +649,10 @@ void main()
 		float s = stone(v_o), d = 0.8;
 		vec3 g = vec3(stone(v_o + vec3(d, 0, 0)), stone(v_o + vec3(0, d, 0)), stone(v_o + vec3(0, 0, d))) - s;
 		n = normalize(n - (g - n * dot(g, n)) * 3.4);
-		float crack = abs(noise3(v_o * 0.045 + noise3(v_o * 0.13) * 0.8) - 0.5);
+		float crack = abs(vnoise3(v_o * 0.045 + vnoise3(v_o * 0.13) * 0.8) - 0.5);
 		c = v_tint * (0.42 + 1.05 * s) * mix(0.55, 1.0, smoothstep(0.0, 0.035, crack));
 		float top = smoothstep(0.45, 0.80, n.z + 0.5 * (s - 0.5)) * u_top.a;
-		c = mix(c, u_top.rgb * (0.75 + 0.5 * noise3(v_o * 0.9)), top);
+		c = mix(c, u_top.rgb * (0.75 + 0.5 * vnoise3(v_o * 0.9)), top);
 		c *= mix(0.55, 1.0, smoothstep(0.0, 16.0, v_z)); // darker where it meets the ground
 		if (u_hot > 0.0) { float k = smoothstep(0.032, 0.004, crack) * smoothstep(90.0, 10.0, v_z); e = mix(vec3(0.95, 0.13, 0.01), vec3(1.0, 0.62, 0.15), k) * k * 1.6 * (0.8 + 0.2 * sin(u_eye.w * 1.4 + v_o.x * 0.05)); c = mix(c, e, k); }
 	} else if (v_mat == 5) {
@@ -662,7 +662,7 @@ void main()
 	} else if (v_mat == 6) {
 		vec3 V = normalize(-v_view), f = normalize(cross(dFdx(v_view), dFdy(v_view)));
 		if (dot(f, V) < 0.0) f = -f;
-		float rim = pow(1.0 - max(dot(f, V), 0.0), 2.0), k = noise3(v_o * 0.08);
+		float rim = pow(1.0 - max(dot(f, V), 0.0), 2.0), k = vnoise3(v_o * 0.08);
 		c = v_tint * (0.35 + 0.8 * rim + 0.35 * k), e = v_tint * (0.30 + 0.75 * rim + 0.35 * k * k) * (0.9 + 0.1 * sin(u_eye.w * 0.9 + v_o.x));
 		gloss = 0.9;
 	} else if (v_mat == 8) { // cut stone, no two alike
