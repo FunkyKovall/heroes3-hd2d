@@ -9,7 +9,7 @@
  * `submitted` and sets the "go" event. The helper queues a GPU wait for 2N-1, its work and a signal of 2N, then writes
  * `acked` and sets the "ack" event. Only then does the game queue its GPU wait for 2N and read the outputs.
  * Two kinds of request per frame: H3RT_TRACE (ray tracing, before the lighting pass; the frame's triangles are in this
- * shared memory) and H3RT_PRESENT (DLSS, on the tone-mapped world).
+ * shared memory) and H3RT_PRESENT (DLSS or FSR, on the tone-mapped world).
  *
  * Images: inputs are shared buffers the game reads its pictures into (OpenGL writes to shared textures don't reach
  * D3D12), outputs shared textures the helper writes. Rows upright (top row first). Shared memory: Local\H3RT_<pid>.
@@ -19,7 +19,7 @@
 #include <stdint.h>
 
 #define H3RT_MAGIC 0x54525343u // "H3RT"
-#define H3RT_VERSION 2
+#define H3RT_VERSION 3
 #define H3RT_SLOTS 4
 #define H3RT_MAX_TRIS 262144
 #define H3RT_MAX_PICS 8192 // different sprites in a frame
@@ -37,7 +37,7 @@ enum {
 	H3RT_ALBEDO, // RGBA8   fx size: surface colour, a: surface class / 9 (hd.h DrawClass)
 	H3RT_INPUTS,
 	// outputs (textures)
-	H3RT_OUT = H3RT_INPUTS, // RGBA8 output size: DLSS result
+	H3RT_OUT = H3RT_INPUTS, // RGBA8 output size: DLSS or FSR result
 	H3RT_SUN,                // RGBA8 fx size: r sun visibility
 	H3RT_GI,                 // RGBA16F fx size: rgb bounced sunlight, a ambient occlusion
 	H3RT_REFL,               // RGBA16F fx size: rgb reflected light (geometry or sky), a how much of it is geometry
@@ -52,6 +52,7 @@ enum { // status bits from the helper
 	H3RT_OK_DLSS = 2,   // DLSS Super Resolution available (nvngx_dlss.dll)
 	H3RT_OK_DLSS5 = 4,  // DLSS 5 model loaded (nvngx_dlssnr.dll, unofficial)
 	H3RT_OK_RT = 8,     // DXR inline ray queries available
+	H3RT_OK_FSR = 16,   // AMD FSR available (amd_fidelityfx_loader_dx12.dll, amd_fidelityfx_upscaler_dx12.dll)
 	H3RT_DEAD = 0x80000000u,
 };
 
@@ -89,9 +90,10 @@ typedef struct {
 	uint32_t reset;         // history invalid (camera jumped)
 	// H3RT_PRESENT
 	float jitter[2];        // render px the projection moved this frame (x right, y down)
-	uint32_t dlss;          // 0 off, 1 on (upscales from the render size to the output size)
+	uint32_t dlss;          // 0 off, 1 DLSS, 2 FSR (upscales from the render size to the output size)
 	uint32_t dlss5;         // 1: run the DLSS 5 model on the result
 	float nr[9];            // DLSS 5: strength, colour, guard, style, preset, intensity, structure, tone, resolution %
+	float fov_y, dt_ms;     // FSR: vertical field of view (radians), time since the last frame
 	// H3RT_TRACE
 	H3rtTrace rt;
 } H3rtFrame;

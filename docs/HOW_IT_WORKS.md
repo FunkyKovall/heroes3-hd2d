@@ -2,7 +2,7 @@
 
 HD Mod can draw the game through DirectDraw. In that mode it loads `ddraw.dll`, and ours in the game folder comes first. All HD Mod ever asks of it is one 32-bit picture on the screen; everything else happens in hooks on the game's own functions, placed over those of HotA, ERA and HD Mod, which stay in place. Before that, the port compares the code at the addresses it uses. If it isn't the code it knows, it hooks nothing and shows the game's own picture.
 
-`h3rt.exe` is a 64-bit helper, because DLSS and DirectX Raytracing are 64-bit only. It shares the frame's images and triangles with the game through shared memory and shared GPU images, traces rays, runs DLSS and hands the picture back.
+`h3rt.exe` is a 64-bit helper, because DLSS, FSR and DirectX Raytracing are 64-bit only. It shares the frame's images and triangles with the game through shared memory and shared GPU images, traces rays, runs DLSS or FSR and hands the picture back.
 
 Nothing is stored: every picture is taken from the running game after the game has decoded it. No art was made or upscaled by AI. The castles of a siege, the plants and rocks around battlefields and towns, water, fog, smoke and weather are built in code; everything else is the game's own picture.
 
@@ -30,7 +30,7 @@ HotA and ERA's Wake of Gods are both built on Shadow of Death 3.2, so most of th
 - **HD Mod's names:** `HD_WOG.dll` and `era.ini` instead of `HD_HOTA.dll` and `hota.ini`.
 
 ## Light and picture (`src/passes.h`)
-Sun with a shadow map, ambient occlusion, contact shadows, point lights, haze, light shafts, bloom, depth of field, tone mapping, then TAA or DLSS and sharpening.
+Sun with a shadow map, ambient occlusion, contact shadows, point lights, haze, light shafts, bloom, depth of field, tone mapping, then TAA, DLSS or FSR and sharpening.
 
 ## Ray tracing (`helper/rt.hlsl`)
 Sun shadows, ambient occlusion, one bounce of light and water reflections, traced against the land, the things (alpha-tested) and their shapes.
@@ -42,16 +42,17 @@ A ray from the cursor finds the thing or the ground it meets. The game is handed
 
 ## The ini file
 
-Press **Ctrl+O** in the game. Closing the menu writes `h3hd.ini` in the game folder, which you can also edit by hand while the game is closed. On the first start DLSS is set to Quality instead of DLAA on 4K monitors.
+Press **Ctrl+O** in the game. Closing the menu writes `h3hd.ini` in the game folder, which you can also edit by hand while the game is closed. On the first start upscaling is set to Quality instead of Native on 4K monitors.
 
 | Tab | Key | Default | Values | |
 |---|---|---|---|---|
 | Picture | `on` | 1 | 0 or 1 | HD picture. Off: the game's own flat picture (Ctrl+Shift+O switches) |
 | Picture | `vsync` | 0 | 0 or 1 | V-sync |
 | Picture | `render_scale` | 1 | 0.5 to 2 | 3D resolution. Relative to the window |
-| Picture | `dlss` | 1 | 0 off, 1 dlaa, 2 quality, 3 balanced, 4 performance, 5 ultra performance | NVIDIA DLSS. Needs an RTX card |
+| Picture | `dlss` | 1 | 0 off, 1 native, 2 quality, 3 balanced, 4 performance, 5 ultra performance | Upscaling. NVIDIA DLSS (RTX cards) or AMD FSR; needs their DLLs in the game folder |
+| Picture | `upscaler` | 0 | 0 automatic, 1 nvidia dlss, 2 amd fsr | Upscaler. Automatic: DLSS if it can run, else FSR |
 | Picture | `dlss5` | 0 | 0 or 1 | DLSS 5 neural rendering. Unofficial; needs nvngx_dlssnr.dll in the game folder |
-| Picture | `taa` | 1 | 0 or 1 | Anti-aliasing (TAA). When DLSS is off or missing |
+| Picture | `taa` | 1 | 0 or 1 | Anti-aliasing (TAA). When upscaling is off or missing |
 | Picture | `sharpen` | 0.27 | 0 to 1 | Sharpening |
 | Picture | `smooth` | 1 | 0 or 1 | Smooth motion. Heroes and scrolling between two of the game's steps |
 | Camera | `pitch` | 67 | 28 to 75 | Angle. Degrees down |

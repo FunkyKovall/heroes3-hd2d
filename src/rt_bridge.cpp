@@ -1,4 +1,4 @@
-// The game side of h3rt.exe (DLSS and ray tracing, 64-bit, see helper/h3rt_shared.h): starts it, imports the images
+// The game side of h3rt.exe (DLSS, FSR and ray tracing, 64-bit, see helper/h3rt_shared.h): starts it, imports the images
 // it shares into OpenGL and runs the request lockstep. Derived from D2GL HD-2D's d2rt bridge.
 #include "gfx.h"
 #include "rt.h"
@@ -15,7 +15,7 @@ static struct { // the imported images of one generation
 	uint32_t gen = 0;
 	int w = 0, h = 0, ow = 0, oh = 0, fw = 0, fh = 0; // render, output, effects size
 	GLuint mem[H3RT_IMAGES] = {}, buf[H3RT_INPUTS] = {}, tex[OUTPUTS] = {}, sem = 0; // inputs: shared buffers, outputs: shared textures
-	GLuint flip = 0, flip_fbo = 0, out_fbo = 0; // DLSS: the colour turned upright, the result
+	GLuint flip = 0, flip_fbo = 0, out_fbo = 0; // DLSS, FSR: the colour turned upright, the result
 } s_img;
 
 const char* rt_status()
@@ -23,7 +23,11 @@ const char* rt_status()
 	if (s_sh && !s_dead && s_sh->message[0]) s_status = s_sh->message;
 	return s_status.c_str();
 }
-bool rt_dlss() { return s_sh && !s_dead && (s_sh->status & H3RT_OK_DLSS); }
+int rt_dlss(int want)
+{
+	const uint32_t ok = s_sh && !s_dead ? s_sh->status : 0;
+	return want != 2 && (ok & H3RT_OK_DLSS) ? 1 : want != 1 && (ok & H3RT_OK_FSR) ? 2 : 0;
+}
 bool rt_traces() { return s_sh && !s_dead && (s_sh->status & H3RT_OK_RT); }
 
 static void drop_images()
@@ -197,8 +201,8 @@ bool rt_ready(int w, int h, int ow, int oh, int fw, int fh)
 		return false;
 	}
 	if (s_sh->ready_gen != s_sh->req_gen) return false;
-	if (!(s_sh->status & (H3RT_OK_DLSS | H3RT_OK_RT))) {
-		die("Off: this graphics card has neither DirectX ray tracing nor DLSS");
+	if (!(s_sh->status & (H3RT_OK_DLSS | H3RT_OK_FSR | H3RT_OK_RT))) {
+		die("Off: neither DirectX ray tracing nor DLSS nor FSR here");
 		return false;
 	}
 	return s_img.gen == s_sh->ready_gen || import_images();
@@ -270,9 +274,9 @@ bool rt_trace(GLuint guide_fbo, GLuint fx_fbo, const H3rtTrace& t, bool reset, G
 	return true;
 }
 
-bool rt_present(GLuint color_fbo, GLuint guide_fbo, GLuint target_fbo, float jx, float jy, bool reset, bool dlss5, const float nr[9])
+bool rt_present(GLuint color_fbo, GLuint guide_fbo, GLuint target_fbo, int which, float jx, float jy, bool reset, bool dlss5, const float nr[9], float fov_y, float dt_ms)
 {
-	if (!s_sh || s_dead || !s_img.gen || !(s_sh->status & H3RT_OK_DLSS)) return false;
+	if (!s_sh || s_dead || !s_img.gen || rt_dlss(which) != which) return false;
 	const int w = s_img.w, h = s_img.h;
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, color_fbo);
 	glReadBuffer(GL_COLOR_ATTACHMENT0);
@@ -285,9 +289,10 @@ bool rt_present(GLuint color_fbo, GLuint guide_fbo, GLuint target_fbo, float jx,
 	f.kind = H3RT_PRESENT, f.width = w, f.height = h;
 	f.jitter[0] = jx, f.jitter[1] = jy;
 	f.reset = reset;
-	f.dlss = 1;
+	f.dlss = which;
 	f.dlss5 = dlss5;
 	memcpy(f.nr, nr, sizeof f.nr);
+	f.fov_y = fov_y, f.dt_ms = dt_ms;
 	if (!finish(f.frame, H3RT_OUT, H3RT_OUT + 1) || !s_sh->dlss_done) return false;
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, s_img.out_fbo);
 	glReadBuffer(GL_COLOR_ATTACHMENT0);

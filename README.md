@@ -62,6 +62,7 @@ finished picture, as in any other game.
 - 🌙 **Day and night as you like:** the sun moves with the days of the week. Pull it down to 0, and only fires, lamps and magic light the world.
 - 💡 **Ray tracing (optional, DXR 1.1):** traced shadows, ambient occlusion, bounced light and reflections in the water.
 - 🟩 **NVIDIA DLSS (optional):** DLAA and upscaling. The installer can fetch it for you.
+- 🟥 **AMD FSR (optional):** the same for other cards: FSR 4 on RX 6000 and later, FSR 3.1 on the rest. For now you put AMD's two DLLs in yourself (below).
 - 🎚️ **Live settings (Ctrl+O)**, and **Ctrl+Shift+O** switches between the old and the new picture at any time.
 
 ### Before & after
@@ -136,7 +137,7 @@ are not touched.
 | | |
 |---|---|
 | **Game** | Heroes III Complete (or Shadow of Death) with HD Mod, and Horn of the Abyss or Wake of Gods (ERA). Tested with HotA 1.8.1 and with the ERA package 2.306, both plain and with the Knightmare Kingdoms mods. If an update changes the parts of the game it depends on, it keeps out of the way and you see the game's own picture until there is a new version here. Ubisoft's _HD Edition_ on Steam doesn't work, because it can't run either of them. |
-| **GPU** | OpenGL 4.6. Ray tracing needs DirectX Raytracing 1.1 (NVIDIA RTX 20 series or later, AMD RX 6000 or later). DLSS needs an NVIDIA RTX GPU. On Intel graphics ray tracing stays off, because the Intel driver tested refuses the pictures shared with the ray tracer. Developed on an RTX 4080 SUPER; **other graphics cards are untested**, so please report how it goes. |
+| **GPU** | OpenGL 4.6. Ray tracing needs DirectX Raytracing 1.1 (NVIDIA RTX 20 series or later, AMD RX 6000 or later). DLSS needs an NVIDIA RTX GPU, FSR 4 an AMD RX 6000 or later. On Intel graphics ray tracing stays off, because the Intel driver tested refuses the pictures shared with the ray tracer. Developed on an RTX 4080 SUPER; **other graphics cards are untested**, so please report how it goes. |
 | **OS** | Windows 10 or 11, 64-bit. |
 
 ## Controls
@@ -163,7 +164,7 @@ Everything is in the menu (**Ctrl+O**) and applies at once.
 
 | Tab | What you can change |
 |---|---|
-| Picture | HD on/off, v-sync, 3D resolution, DLSS, DLSS 5, TAA, sharpening, smooth motion |
+| Picture | HD on/off, v-sync, 3D resolution, upscaling (DLSS or FSR), DLSS 5, TAA, sharpening, smooth motion |
 | Camera | angle, field of view, zoom, height of things |
 | Battles | 3D on/off, angle, field of view, zoom, height of things, hexagons, grass |
 | Towns | 3D on/off, camera movement, evening, sun direction, birds and snow, smoke and mist |
@@ -178,6 +179,15 @@ Don't like one of them in 3D? *Battles in 3D* and *Towns in 3D* turn off separat
 
 **Performance:** an RTX 4080 SUPER ran the map at about 115 frames a second at 2560×1440 with ray tracing on. Integrated graphics are slow: an Intel UHD 750 managed about 10 with a 1757×1058 picture and 21 with 1172×705. If it is slow, turn off *Ray tracing*
 first, then lower *3D resolution* or pick a faster DLSS mode.
+
+<details>
+<summary><b>AMD FSR</b></summary>
+
+Put `amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll` from the
+[AMD FSR SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) (`Kits/FidelityFX/signedbin`, version 2.4) in the game folder. They aren't
+included. *Upscaler* under *Picture* chooses between DLSS and FSR.
+
+</details>
 
 <details>
 <summary><b>DLSS 5 (unofficial)</b></summary>
@@ -209,7 +219,7 @@ name: change it if you don't want it public.
 picture is recorded with its place in the world, and the renderer builds the scene from that. The mouse goes the other way: a ray from your
 cursor finds the spot in the scene, and the game is handed the pixel that means the same place in its own flat view.
 
-More detail and every ini key: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md). To build it yourself (Visual Studio 2022, and the DLSS SDK for the
+More detail and every ini key: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md). To build it yourself (Visual Studio 2022, and the DLSS and FSR SDKs for the
 helper): [docs/BUILDING.md](docs/BUILDING.md).
 
 ## Credits & legal

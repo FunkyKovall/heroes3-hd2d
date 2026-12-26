@@ -7,7 +7,8 @@
  *   occlusion, bounced sunlight and reflections on the water, before the game's lighting pass;
  * - DLSS Super Resolution (DLAA: anti-aliasing at the render size) on the tone-mapped world, then optionally the
  *   unofficial DLSS 5 neural rendering model. Needs NVIDIA's DLLs next to it, supplied by the player: nvngx_dlss.dll
- *   (DLSS) and nvngx_dlssnr.dll (DLSS 5, RTX 50 officially).
+ *   (DLSS) and nvngx_dlssnr.dll (DLSS 5, RTX 50 officially);
+ * - or AMD FSR in its place, with AMD's amd_fidelityfx_loader_dx12.dll and amd_fidelityfx_upscaler_dx12.dll next to it.
  * Logs to h3rt.log.
  *
  * MIT licence (see LICENSE in this folder). */
@@ -25,6 +26,8 @@
 #include <string>
 #include "nvsdk_ngx_helpers.h" // NVIDIA DLSS SDK (include dir + nvsdk_ngx_s.lib on the build line)
 #include "nvsdk_ngx_helpers_d3d.h"
+#include "ffx_upscale.h" // AMD FSR SDK (headers only: its DLLs are loaded when they are there)
+#include "dx12/ffx_api_dx12.h"
 #include "h3rt_shared.h"
 #include "rt_trace.h" // rt.hlsl compiled by build.bat (dxc)
 #pragma comment(lib, "d3d12.lib")
@@ -246,6 +249,111 @@ static bool dlss_ready()
 	}
 	dlssFresh = true;
 	return false;
+}
+
+// ---------------------------------------------------------------- AMD FSR
+// AMD's loader picks the version: FSR 4 on RX 6000 and later, FSR 3.1 on other cards. H3RT_FSR_DEBUG=1 in the
+// environment: its checks in the log and its debug view on the picture.
+static PfnFfxCreateContext ffxCreate;
+static PfnFfxDestroyContext ffxDestroy;
+static PfnFfxDispatch ffxRun;
+static PfnFfxQuery ffxAsk;
+static ffxContext fsr;
+static bool fsrAvail, fsrFresh, fsrDebug;
+static char fsrSaid[64] = "AMD FSR ready";
+
+static void fsr_init()
+{
+	HMODULE m = LoadLibraryW(L"amd_fidelityfx_loader_dx12.dll");
+	if (!m) {
+		logf("FSR: no amd_fidelityfx_loader_dx12.dll (%lu)\n", GetLastError());
+		return;
+	}
+	ffxCreate = (PfnFfxCreateContext)GetProcAddress(m, "ffxCreateContext");
+	ffxDestroy = (PfnFfxDestroyContext)GetProcAddress(m, "ffxDestroyContext");
+	ffxRun = (PfnFfxDispatch)GetProcAddress(m, "ffxDispatch");
+	ffxAsk = (PfnFfxQuery)GetProcAddress(m, "ffxQuery");
+	uint64_t n = 0;
+	ffxQueryDescGetVersions q{};
+	q.header.type = FFX_API_QUERY_DESC_TYPE_GET_VERSIONS;
+	q.createDescType = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE, q.device = dev.Get(), q.outputCount = &n;
+	fsrAvail = ffxCreate && ffxDestroy && ffxRun && ffxAsk && ffxAsk(nullptr, &q.header) == FFX_API_RETURN_OK && n;
+	fsrDebug = getenv("H3RT_FSR_DEBUG") != nullptr;
+	ffxConfigureDescGlobalDebug g{}; // (a context's own fpMessage stays silent)
+	g.header.type = FFX_API_CONFIGURE_DESC_TYPE_GLOBALDEBUG;
+	g.effectId = FFX_API_EFFECT_ID_UPSCALE, g.debugLevel = fsrDebug ? FFX_API_CONFIGURE_GLOBALDEBUG_LEVEL_VERBOSE : FFX_API_CONFIGURE_GLOBALDEBUG_LEVEL_ERRORS;
+	g.fpMessage = [](uint32_t, const wchar_t* m) { logf("FSR: %ls\n", m); };
+	if (auto configure = (PfnFfxConfigure)GetProcAddress(m, "ffxConfigure"))
+		configure(nullptr, &g.header);
+	logf("AMD FSR: %s\n", fsrAvail ? "available" : "NOT available (amd_fidelityfx_upscaler_dx12.dll next to h3rt.exe?)");
+}
+
+static void fsr_release()
+{
+	if (fsr) {
+		gpu_flush();
+		ffxDestroy(&fsr, nullptr);
+		fsr = nullptr;
+	}
+}
+
+static bool fsr_ready()
+{
+	if (fsr)
+		return true;
+	static int fails;
+	if (!fsrAvail || fails >= 3)
+		return false;
+	ffxCreateBackendDX12Desc back{};
+	back.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_DX12;
+	back.device = dev.Get();
+	ffxCreateContextDescUpscaleVersion ver{};
+	ver.header = { FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE_VERSION, &back.header };
+	ver.version = FFX_UPSCALER_VERSION;
+	ffxCreateContextDescUpscale cd{};
+	cd.header = { FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE, &ver.header };
+	cd.flags = FFX_UPSCALE_ENABLE_NON_LINEAR_COLORSPACE | FFX_UPSCALE_ENABLE_DEPTH_INFINITE // tone-mapped; depth 1 - 32 / z
+		| FFX_UPSCALE_ENABLE_AUTO_EXPOSURE; // (it wants this or an exposure texture; the picture is the same)
+	if (fsrDebug)
+		cd.flags |= FFX_UPSCALE_ENABLE_DEBUG_CHECKING | FFX_UPSCALE_ENABLE_DEBUG_VISUALIZATION;
+	cd.maxRenderSize = { W, H }, cd.maxUpscaleSize = { OW, OH };
+	const ffxReturnCode_t r = ffxCreate(&fsr, &cd.header, nullptr);
+	logf("FSR (%ux%u to %ux%u): %s (%u)\n", W, H, OW, OH, r == FFX_API_RETURN_OK ? "created" : "create FAILED", r);
+	if (r != FFX_API_RETURN_OK) {
+		fsr = nullptr;
+		fails++;
+		return false;
+	}
+	ffxQueryGetProviderVersion v{};
+	v.header.type = FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION;
+	if (ffxAsk(&fsr, &v.header) == FFX_API_RETURN_OK && v.versionName)
+		snprintf(fsrSaid, sizeof fsrSaid, "AMD FSR %s ready", v.versionName);
+	note("%s", fsrSaid);
+	return fsrFresh = true;
+}
+
+// color, depth, motion readable by compute shaders, out a UAV
+static bool fsr_pass(const H3rtFrame& f, ID3D12Resource* color, ID3D12Resource* depth, ID3D12Resource* motion, ID3D12Resource* out)
+{
+	ffxDispatchDescUpscale d{};
+	d.header.type = FFX_API_DISPATCH_DESC_TYPE_UPSCALE;
+	d.commandList = cl.Get();
+	d.color = ffxApiGetResourceDX12(color), d.depth = ffxApiGetResourceDX12(depth), d.motionVectors = ffxApiGetResourceDX12(motion);
+	d.output = ffxApiGetResourceDX12(out, FFX_API_RESOURCE_STATE_UNORDERED_ACCESS);
+	d.jitterOffset = { f.jitter[0], f.jitter[1] }; // (measured: the same signs as DLSS)
+	d.motionVectorScale = { 1, 1 };
+	d.renderSize = { W, H }, d.upscaleSize = { OW, OH };
+	d.frameTimeDelta = f.dt_ms, d.preExposure = 1;
+	d.reset = f.reset || fsrFresh;
+	d.cameraNear = 32, d.cameraFar = 1e6f, d.cameraFovAngleVertical = f.fov_y;
+	d.viewSpaceToMetersFactor = 1 / 16.f; // a tile, 32 units: 2 m
+	d.flags = FFX_UPSCALE_FLAG_NON_LINEAR_COLOR_SRGB | (fsrDebug ? FFX_UPSCALE_FLAG_DRAW_DEBUG_VIEW : 0);
+	const ffxReturnCode_t r = ffxRun(&fsr, &d.header);
+	static int fails;
+	if (r != FFX_API_RETURN_OK && fails++ < 5)
+		logf("FSR dispatch failed (%u)\n", r);
+	fsrFresh = false;
+	return r == FFX_API_RETURN_OK;
 }
 
 // ---------------------------------------------------------------- DLSS 5 neural rendering (unofficial)
@@ -717,6 +825,7 @@ static uint64_t give(ID3D12DeviceChild* obj) // a shared NT handle to obj, in th
 static void make_images()
 {
 	dlss_release();
+	fsr_release();
 	nr_release();
 	gpu_flush();
 	for (auto& i : img)
@@ -759,33 +868,39 @@ static void make_images()
 }
 
 // ---------------------------------------------------------------- one request
-static void frame_present(const H3rtFrame& f, UINT a) // DLSS on the lit world
+static void frame_present(const H3rtFrame& f, UINT a) // DLSS or FSR on the lit world
 {
 	ID3D12Resource *color = img[H3RT_COLOR].Get(), *depth = img[H3RT_DEPTH].Get(), *motion = img[H3RT_MOTION].Get(), *out = img[H3RT_OUT].Get();
 	copy_inputs(H3RT_COLOR, H3RT_GEOM);
 	bool done = false;
-	if (f.dlss && dlss_ready()) {
+	static uint32_t was;
+	if (was != f.dlss) dlssFresh = fsrFresh = true, was = f.dlss; // the other one's history is old
+	if (f.dlss == 2 ? fsr_ready() : f.dlss && dlss_ready()) {
 		const auto SR = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 		transition(color, D3D12_RESOURCE_STATE_COMMON, SR), transition(depth, D3D12_RESOURCE_STATE_COMMON, SR), transition(motion, D3D12_RESOURCE_STATE_COMMON, SR);
 		transition(out, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-		NVSDK_NGX_D3D12_DLSS_Eval_Params ep{};
-		ep.Feature.pInColor = color, ep.Feature.pInOutput = out;
-		ep.pInDepth = depth, ep.pInMotionVectors = motion;
-		ep.InJitterOffsetX = f.jitter[0], ep.InJitterOffsetY = f.jitter[1]; // (measured against native: the other signs leave a crosshatch)
-		ep.InRenderSubrectDimensions = { W, H };
-		ep.InReset = f.reset || dlssFresh;
-		ep.InMVScaleX = ep.InMVScaleY = 1.0f;
-		NVSDK_NGX_Result r = NGX_D3D12_EVALUATE_DLSS_EXT(cl.Get(), dlss, ngxParams, &ep);
-		static int fails;
-		if (NVSDK_NGX_FAILED(r) && fails++ < 5)
-			logf("DLSS evaluate failed (%08x)\n", (unsigned)r);
-		dlssFresh = false;
-		done = NVSDK_NGX_SUCCEED(r);
+		if (f.dlss == 2)
+			done = fsr_pass(f, color, depth, motion, out);
+		else {
+			NVSDK_NGX_D3D12_DLSS_Eval_Params ep{};
+			ep.Feature.pInColor = color, ep.Feature.pInOutput = out;
+			ep.pInDepth = depth, ep.pInMotionVectors = motion;
+			ep.InJitterOffsetX = f.jitter[0], ep.InJitterOffsetY = f.jitter[1]; // (measured against native: the other signs leave a crosshatch)
+			ep.InRenderSubrectDimensions = { W, H };
+			ep.InReset = f.reset || dlssFresh;
+			ep.InMVScaleX = ep.InMVScaleY = 1.0f;
+			NVSDK_NGX_Result r = NGX_D3D12_EVALUATE_DLSS_EXT(cl.Get(), dlss, ngxParams, &ep);
+			static int fails;
+			if (NVSDK_NGX_FAILED(r) && fails++ < 5)
+				logf("DLSS evaluate failed (%08x)\n", (unsigned)r);
+			dlssFresh = false;
+			done = NVSDK_NGX_SUCCEED(r);
+		}
 		uav_barrier(out);
 		transition(color, SR, D3D12_RESOURCE_STATE_COMMON), transition(depth, SR, D3D12_RESOURCE_STATE_COMMON), transition(motion, SR, D3D12_RESOURCE_STATE_COMMON);
 		transition(out, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_RENDER_TARGET);
 	}
-	if (!done) { // DLSS off or not ready yet: the picture goes through unchanged
+	if (!done) { // off or not ready yet: the picture goes through unchanged
 		transition(color, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE);
 		transition(out, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST);
 		if (OW == W && OH == H) cl->CopyResource(out, color); // (else the game keeps its own picture: the ok flag)
@@ -796,7 +911,7 @@ static void frame_present(const H3rtFrame& f, UINT a) // DLSS on the lit world
 	static bool nr_on;
 	if (nr_on != (f.dlss5 != 0)) { // the menu's line follows the switch
 		nr_on = !nr_on;
-		if (!nr_on) note("DLSS ready");
+		if (!nr_on) note("%s", f.dlss == 2 ? fsrSaid : "DLSS ready");
 		else if (!nr_said.empty()) note("%s", nr_said.c_str());
 	}
 	if (done && f.dlss5 && nr_load() && nr_ready(f))
@@ -865,8 +980,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 			}
 		}, nullptr, 0, nullptr);
 	ngx_init();
+	fsr_init();
 	rt_init();
-	status(H3RT_OK_DEVICE | (dlssAvail ? H3RT_OK_DLSS : 0) | (rtAvail ? H3RT_OK_RT : 0), dlssAvail ? "DLSS ready" : "DLSS unavailable: put nvngx_dlss.dll in the game folder");
+	status(H3RT_OK_DEVICE | (dlssAvail ? H3RT_OK_DLSS : 0) | (fsrAvail ? H3RT_OK_FSR : 0) | (rtAvail ? H3RT_OK_RT : 0),
+		dlssAvail ? "DLSS ready" : fsrAvail ? fsrSaid : "No upscaler: put nvngx_dlss.dll (NVIDIA) or AMD's two amd_fidelityfx DLLs in the game folder");
 
 	uint32_t last = sh->submitted;
 	HANDLE waits[2] = { go, game };

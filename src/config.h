@@ -29,7 +29,8 @@ struct Config {
 	int week = 1;             // the sun moves with the day of the week
 	int rt = 1, rt_shadows = 1, rt_ao = 1, rt_rays = 2;
 	float rt_scale = 0.5f, rt_gi = 1.4f, rt_reflections = 1.53f, rt_ao_radius = 90;
-	int dlss = 1;             // 1 DLAA, 2 quality ..
+	int dlss = 1;             // 1 DLAA, 2 quality .. (FSR has the same steps)
+	int upscaler = 0;         // 0 DLSS if it's there, else FSR; 1 DLSS, 2 FSR
 	int dlss5 = 0;            // the neural rendering model on the result (unofficial; the player brings nvngx_dlssnr.dll)
 	float nr_strength = 0.94f, nr_colour = 1.98f, nr_guard = 6.37f, nr_intensity = 2.94f, nr_structure = 2.96f, nr_tone = 0.9f;
 	int nr_style = 2, nr_preset = 2, nr_scale = 69;
