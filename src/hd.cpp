@@ -576,6 +576,8 @@ GLuint hd_render(const World& a, const World& b, float t, int ow, int oh, double
 	std::unordered_map<uint32_t, Drawn> drawn;
 	drawn.reserve(b.spr.size());
 	s_lights.clear();
+	struct Cloud { V3 p; float d, k; const Vent* v; };
+	std::vector<Cloud> clouds; // out of the volcanoes
 	const int nd = b.flats, nc = b.stands, np = (int)b.spr.size() - nd - nc;
 	auto light = [&](V3 p, float r, V3 c) {
 		Light l = { to_view(p), r, c };
@@ -610,6 +612,12 @@ GLuint hd_render(const World& a, const World& b, float t, int ow, int oh, double
 			V3 c = { (s.glow & 255) / 255.f, (s.glow >> 8 & 255) / 255.f, (s.glow >> 16 & 255) / 255.f };
 			if (!(s.fx & FX_GLOW)) c = V3{ 1.f, .66f, .30f } * night;
 			light(((int)i < nd ? V3{ X + s.ex, Y - s.ey, land_height(land, X + s.ex, Y - s.ey) } : from_view(card_point(land, in[i], s.ex, s.ey, 0))) + V3{ 0, 10, 6 }, 80 + 130 * amp, c * (2.1f * amp));
+		}
+		if (s.vent && shaped && (int)i >= nd) {
+			const Vent& v = VENTS[s.vent - 1];
+			const V3 q = card_point(land, in[i], v.x, H - v.y, 0);
+			clouds.push_back({ from_view(q * (1 - (v.r0 + 4) / std::max(q.z, 100.f))), q.z, (float)(s.uid * 37 % 101) * .173f, &v }); // (just before the picture)
+			if (h.lights > 0 && h.volcano_glow > 0) light(from_view(q) + V3{ 0, 12, 10 }, 60 + v.r0 * 12, V3{ 1.f, .36f, .10f } * (h.volcano_glow * (.9f + .35f * night) * (.9f + .1f * sinf(time * 7 + i))));
 		}
 		if (s.fx & FX_ACTIVE && s.type == 0x22 && (under || night > .1f) && h.lights > 0 && !(s.uid & 1)) light({ X + 48, Y + 6, land_height(land, X + 48, Y) + 60 }, 330, V3{ 1.f, .74f, .42f } * (under ? 1.5f : 1.5f * night)); // a torch
 	}
@@ -950,15 +958,28 @@ GLuint hd_render(const World& a, const World& b, float t, int ow, int oh, double
 	drift = fmod(drift + dt * std::max(h.cloud_speed, 0.f), 36000.);
 	target(t_smoke, aw, ah, { GL_RGBA16F });
 	bind_target(t_smoke);
-	if (town || fight && std::all_of(b.fog.begin(), b.fog.end(), [](uint8_t v) { return !v; })) { float none[4] = { 0, 0, 0, 1 }; glClearNamedFramebufferfv(t_smoke.fbo, GL_COLOR, 0, none); }
+	if (town || !h.fog_smoke && clouds.empty() || fight && std::all_of(b.fog.begin(), b.fog.end(), [](uint8_t v) { return !v; })) { float none[4] = { 0, 0, 0, 1 }; glClearNamedFramebufferfv(t_smoke.fbo, GL_COLOR, 0, none); }
 	else {
 	set_common(p_smoke, sw, sh, aw, ah);
 	tex(p_smoke, 0, "u_depth", depth), tex(p_smoke, 1, "u_fog", t_fog), tex(p_smoke, 2, "u_noise", t_noise), tex(p_smoke, 3, "u_vol", t_vol);
-	glUniform4f(L(p_smoke, "u_cloud"), h.cloud_height, h.cloud_light * (under ? .45f : 1.f), (float)drift, (float)(fno % 64));
+	glUniform4f(L(p_smoke, "u_cloud"), h.fog_smoke ? h.cloud_height : -1.f, h.cloud_light * (under ? .45f : 1.f), (float)drift, (float)(fno % 64));
 	glUniform4f(L(p_smoke, "u_eye"), s_eye.e.x, s_eye.e.y, s_eye.e.z, s_eye.y), glUniform4f(L(p_smoke, "u_pitch"), s_eye.s, s_eye.c, (float)s_mapw, (float)s_maph);
 	glUniform4f(L(p_smoke, "u_sunw"), sunw.x, sunw.y, sunw.z, power), glUniform3f(L(p_smoke, "u_sunc"), sunc.x, sunc.y, sunc.z), glUniform3f(L(p_smoke, "u_ambient"), ambient.x, ambient.y, ambient.z);
 	glUniform1f(L(p_smoke, "u_all"), all);
 	lights_to(p_smoke);
+	static double rise;
+	rise = fmod(rise + dt * std::max(h.volcano_speed, 0.f), 36000.);
+	std::sort(clouds.begin(), clouds.end(), [](const Cloud& x, const Cloud& y) { return x.d < y.d; });
+	if (clouds.size() > MAX_VENTS) clouds.resize(MAX_VENTS);
+	float vp[MAX_VENTS * 4], vs[MAX_VENTS * 4];
+	for (size_t i = 0; i < clouds.size(); i++) {
+		const Cloud& c = clouds[i];
+		const float q[] = { c.p.x, c.p.y, c.p.z, c.k }, r[] = { c.v->h * h.volcano_height, c.v->r0, std::max(c.v->r1 * h.volcano_width, c.v->r0), c.v->thick * h.volcano };
+		memcpy(vp + i * 4, q, 16), memcpy(vs + i * 4, r, 16);
+	}
+	glUniform1i(L(p_smoke, "u_nvents"), (int)clouds.size());
+	if (!clouds.empty()) glUniform4fv(L(p_smoke, "u_vent"), (int)clouds.size(), vp), glUniform4fv(L(p_smoke, "u_vsize"), (int)clouds.size(), vs);
+	glUniform4f(L(p_smoke, "u_puff"), h.volcano_puffs, (float)rise, h.volcano_wind, h.lights > 0 ? h.volcano_glow : 0);
 	fs_pass();
 	}
 
@@ -991,7 +1012,7 @@ GLuint hd_render(const World& a, const World& b, float t, int ow, int oh, double
 	else glUniform3f(L(p_light, "u_hazecol"), .60f + .22f * warm, .68f - .04f * warm, .74f - .18f * warm);
 	glUniform4f(L(p_light, "u_eye"), s_eye.e.x, s_eye.e.y, s_eye.e.z, s_eye.y);
 	glUniform4f(L(p_light, "u_pitch"), s_eye.s, s_eye.c, (float)s_mapw, (float)s_maph);
-	glUniform4f(L(p_light, "u_cloud"), h.cloud_height, h.cloud_light * (under ? .45f : 1.f), time, thing_height() / s_eye.c);
+	glUniform4f(L(p_light, "u_cloud"), h.fog_smoke ? h.cloud_height : -1.f, h.cloud_light * (under ? .45f : 1.f), time, thing_height() / s_eye.c);
 	lights_to(p_light);
 	fs_pass();
 	glBindSampler(5, 0);
@@ -1044,7 +1065,7 @@ GLuint hd_render(const World& a, const World& b, float t, int ow, int oh, double
 	if (shafts) {
 		bind_target(t_shaft);
 		set_common(p_shaft, sw, sh, aw, ah);
-		tex(p_shaft, 0, "u_depth", depth), tex(p_shaft, 1, "u_shadow", t_shadow.depth);
+		tex(p_shaft, 0, "u_depth", depth), tex(p_shaft, 1, "u_shadow", t_shadow.depth), tex(p_shaft, 2, "u_lit", t_hdr.tex[0]), glUniform1f(L(p_shaft, "u_keep"), h.fog_smoke || fight || town);
 		glBindSampler(1, s_shadow_sampler);
 		glUniformMatrix4fv(L(p_shaft, "u_lmat"), 1, GL_FALSE, s_lview);
 		glUniform4f(L(p_shaft, "u_sun"), sun.x, sun.y, sun.z, h.shafts);

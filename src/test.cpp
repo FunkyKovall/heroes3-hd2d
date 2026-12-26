@@ -80,8 +80,8 @@ static void battle()
 	memcpy(h + 0x91, army[0], 56);
 	char* t = town < 0 ? nullptr : *(char**)(at<char*>(0x699538) + 0x21614) + town * 0x168;
 	char* h2 = nullptr;
-	if (s_ground[1] == -2) { // two ships: the next hero comes aboard
-		h2 = h + 0x492, memcpy(h2 + 0x91, army[1], 56);
+	if (s_ground[1] == -2 || GetModuleHandleA("era.dll")) h2 = h + 0x492, memcpy(h2 + 0x91, army[1], 56); // the next hero (WoG's scripts want one)
+	if (s_ground[1] == -2) { // two ships: both come aboard
 		for (char* q : { h, h2 }) *(uint32_t*)(q + 0x105) |= 0x40000;
 	}
 	const int r = ((int(__thiscall*)(void*, uint32_t, void*, void*, int, void*, void*, void*, int, int, int))0x4ad160)(at<void*>(0x6992b8), x | y << 16 | z << 26, h, h + 0x91, t ? t[1] : -1, t, h2, h2 ? h2 + 0x91 : (void*)army[1], -1, 1, 0);
@@ -133,12 +133,13 @@ static std::string command(char* line)
 		return "ok";
 	}
 	if (o == "key") {
-		const int vk = strtol(a, 0, 0);
+		const int v = strtol(a, 0, 0), vk = v & 255; // + 0x100: with Ctrl, 0x200: with Shift
+		s_down[VK_CONTROL] = v >> 8 & 1, s_down[VK_SHIFT] = v >> 9 & 1;
 		const LPARAM l = 1 | MapVirtualKeyA(vk, 0) << 16;
 		s_down[vk & 255] = true;
 		PostMessageA(g_hwnd, WM_KEYDOWN, vk, l);
 		Sleep(*b ? atoi(b) : 60);
-		s_down[vk & 255] = false;
+		s_down[vk & 255] = s_down[VK_CONTROL] = s_down[VK_SHIFT] = false;
 		PostMessageA(g_hwnd, WM_KEYUP, vk, l | 0xc0000000);
 		return "ok";
 	}
@@ -208,6 +209,21 @@ static std::string command(char* line)
 	}
 	if (o == "menu") { menu_open(!g_menu); return "ok"; }
 	if (o == "def") { sprintf(out, "%p", ((void*(__fastcall*)(const char*))0x55c9c0)(a)); return out; } // loads a sprite
+	if (o == "defdump") { // defdump NAME FILE: its first group, drawn by the game: width, height, frames; every frame on black, on yellow
+		char* d = ((char*(__fastcall*)(const char*))0x55c9c0)(a);
+		FILE* f = d && **(int**)(d + 0x2c) ? fopen(b, "wb") : nullptr;
+		if (!f) return "no";
+		const int w = *(int*)(d + 0x30), h = *(int*)(d + 0x34), n = *(int*)**(char***)(d + 0x1c), head[3] = { w, h, n };
+		fwrite(head, 4, 3, f);
+		std::vector<uint32_t> px((size_t)w * h);
+		for (int k = 0; k < n; k++) for (uint32_t under : { 0u, 0xffff00u }) {
+			std::fill(px.begin(), px.end(), under);
+			((void(__thiscall*)(void*, int, int, int, int, int, int, void*, int, int, int, int, int, int, int))0x47b610)(d, 0, k, 0, 0, w, h, px.data(), 0, 0, w, h, w * 4, 0, 1);
+			fwrite(px.data(), 4, px.size(), f);
+		}
+		fclose(f);
+		return std::to_string(n);
+	}
 	if (o == "stats") return hd_stats();
 	if (o == "frames") { sprintf(out, "%ld", s_frames); return out; }
 	if (o == "msg") { return std::to_string(SendMessageA(g_hwnd, strtoul(a, 0, 0), strtoul(b, 0, 0), strtoul(c, 0, 0))); }

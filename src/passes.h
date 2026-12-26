@@ -125,7 +125,7 @@ uniform vec3 u_skyh, u_skyz; // the level's sky: horizon, zenith
 uniform vec3 u_tint;     // the sea's colour
 uniform sampler2D u_fog;   // what isn't explored: a tile a texel, 1 outside the map; g: the same, spread wide
 uniform sampler2D u_noise; // 256 x 256, tileable
-uniform vec4 u_cloud;      // the clouds over it: height, brightness, time, how tall a pixel of an object is
+uniform vec4 u_cloud;      // the clouds over it: height (below 0: none, it's black), brightness, time, how tall a pixel of an object is
 uniform vec4 u_eye;        // world position of the eye, yaw
 uniform vec4 u_sky0, u_sky1; // a battle (w 1): its sky overhead and at the horizon (w 1: a cave)
 uniform vec4 u_sunw;
@@ -165,7 +165,7 @@ vec2 fogAt(vec2 p) // smooth between the tiles
 	vec2 a = (i - 1.0 + w1 / g0) / sz, b = (i + 1.0 + w3 / g1) / sz;
 	return (textureLod(u_fog, a, 0.0).rg * g0.x + textureLod(u_fog, vec2(b.x, a.y), 0.0).rg * g1.x) * g0.y + (textureLod(u_fog, vec2(a.x, b.y), 0.0).rg * g0.x + textureLod(u_fog, b, 0.0).rg * g1.x) * g1.y;
 }
-float cloudNoise(vec2 p) { return textureLod(u_noise, p / 1700.0 + u_cloud.z * vec2(0.0016, 0.0007), 0.0).r * 0.7 + textureLod(u_noise, p / 610.0 - u_cloud.z * vec2(0.0024, -0.0019), 0.0).g * 0.3; }
+float cloudNoise(vec2 p, float t) { return textureLod(u_noise, p / 1700.0 + t * vec2(0.0016, 0.0007), 0.0).r * 0.7 + textureLod(u_noise, p / 610.0 - t * vec2(0.0024, -0.0019), 0.0).g * 0.3; }
 vec3 skyAt(vec3 d)
 {
 	vec3 c = mix(u_sky1.rgb, u_sky0.rgb, sqrt(clamp(d.z * 1.8, 0.0, 1.0)));
@@ -181,7 +181,7 @@ vec3 skyAt(vec3 d)
 float cloud(vec2 p) // how thick (0..1)
 {
 	float f = fogAt(p).r;
-	return f < 0.12 ? 0.0 : smoothstep(0.40, 0.72, f + (cloudNoise(p) - 0.5) * 0.45);
+	return f < 0.12 ? 0.0 : smoothstep(0.40, 0.72, f + (cloudNoise(p, u_cloud.x < 0.0 ? 0.0 : u_cloud.z) - 0.5) * 0.45);
 }
 void main()
 {
@@ -322,17 +322,17 @@ void main()
 	}
 	if (nothing) wp = u_eye.xyz + rel * (u_eye.z / max(-rel.z, 1.0)), c = vec3(0.0);
 	vec2 flat_ = vec2(wp.x, wp.y - (dz.g > 1.5 && dz.g < 3.5 ? max(wp.z, 0.0) / u_cloud.w : 0.0));
-	float hidden = nothing ? 1.0 : max(cloud(flat_), cloud(wp.xy));
+	float hidden = nothing ? 1.0 : u_cloud.x < 0.0 ? min(cloud(flat_), cloud(u_eye.xy + rel.xy * (u_eye.z / max(-rel.z, 1.0)))) : max(cloud(flat_), cloud(wp.xy)); // (black: no dark shapes over the land)
 	if (u_sky0.w > 0.5) {
 		hidden = 0.0;
 		if (nothing) c = skyAt(normalize(rel)) * u_day.z;
 		else if (u_haze.w > 0.0) { // mist over the ground
 			vec3 d = normalize(rel);
-			float way = max(38.0 - wp.z, 0.0) / max(-d.z, 0.15), k = cloudNoise((wp.xy - d.xy * way * 0.5) * 5.0 + vec2(u_cloud.z * 26.0, 0.0));
+			float way = max(38.0 - wp.z, 0.0) / max(-d.z, 0.15), k = cloudNoise((wp.xy - d.xy * way * 0.5) * 5.0 + vec2(u_cloud.z * 26.0, 0.0), u_cloud.z);
 			c = mix(c, u_hazecol * u_day.z * 1.15, clamp((1.0 - exp(-way * 0.016 * u_haze.w)) * smoothstep(0.30, 0.72, k) * 1.25, 0.0, 0.8));
 		}
 	}
-	c = mix(c, mix(vec3(0.045, 0.056, 0.088), vec3(0.150, 0.162, 0.205), smoothstep(6.0, 40.0, wp.z)) * u_cloud.y * u_day.z, hidden);
+	c = mix(c, u_cloud.x < 0.0 ? vec3(0.0) : mix(vec3(0.045, 0.056, 0.088), vec3(0.150, 0.162, 0.205), smoothstep(6.0, 40.0, wp.z)) * u_cloud.y * u_day.z, hidden);
 	vec4 smoke = vec4(0.0); // from half resolution, of the neighbours as far away as this
 	vec2 hp = gl_FragCoord.xy * 0.5 - 0.5, hf = fract(hp);
 	float hw = 0.0, zs = depthAt(u_depth, ivec2(gl_FragCoord.xy));
@@ -368,7 +368,7 @@ void main()
 static const char* SMOKE_FS = R"(
 uniform sampler2D u_depth, u_fog, u_noise;
 uniform sampler3D u_vol;   // 64^3, tileable: billows, finer ones
-uniform vec4 u_cloud;      // height, brightness, time (its own: by the speed set), frame noise
+uniform vec4 u_cloud;      // height (below 0: none), brightness, time (its own: by the speed set), frame noise
 uniform vec4 u_eye, u_pitch; // position; sin, cos, map size (tiles)
 uniform vec4 u_sunw;       // toward the sun (world), strength
 uniform vec3 u_sunc, u_ambient;
@@ -404,12 +404,97 @@ float smokeAt(vec3 q, bool fine)
 	}
 	return d;
 }
-void main()
+
+// The clouds out of the volcanoes: balls that leave the crater, rise, slow down and grow, with billows on them which grow along
+uniform int u_nvents;
+uniform vec4 u_vent[16], u_vsize[16]; // the crater, a number of its own; how high it gets, radius below, above, how thick
+uniform vec4 u_puff;                  // puffs, time, wind, glow
+vec2 axis(int i, float h)
 {
-	o = vec4(0.0, 0.0, 0.0, 1.0);
-	float z = depthAt(u_depth, ivec2(gl_FragCoord.xy) * 2);
-	vec3 p = viewPos(v_uv, z > 0.0 ? z : 9000.0);
-	vec3 dir = turn(vec3(p.x, -p.y * u_pitch.x - p.z * u_pitch.y, p.y * u_pitch.y - p.z * u_pitch.x), -u_eye.w);
+	vec4 s = u_vsize[i];
+	float t = u_puff.y * 0.4, k = u_vent[i].w;
+	return vec2(0.30, 0.13) * u_puff.z * s.x * h * h + vec2(sin(t * 0.9 - h * 4.0 + k), cos(t * 0.7 - h * 3.1 + k * 1.7)) * s.z * 0.28 * h;
+}
+const float PUFFS = 7.0; // one above the other
+float g_fold;            // 1: on top of a billow, 0: between them
+float ventAt(vec3 q, int i, bool fine)
+{
+	vec4 s = u_vsize[i];
+	vec3 p = q - u_vent[i].xyz;
+	float h = p.z / s.x;
+	if (h < -0.02 || h > 1.25) return 0.0;
+	float hc = max(h, 0.0), R = mix(s.y, s.z, pow(hc, 0.62)), k = u_vent[i].w;
+	vec2 d = p.xy - axis(i, hc);
+	if (dot(d, d) > R * R * 3.2) return 0.0;
+	float t = u_puff.y * 0.36 + k * 7.0, u = pow(hc, 0.72) * PUFFS - t, c0 = floor(u), f = -1.0; // u: goes along with the smoke
+	for (int j = -1; j <= 1; j++) {
+		float id = c0 + float(j), a = id * 2.4 + k, n = fract(sin(id * 12.9898 + k) * 43758.5453), hb = pow(max(id + 0.5 + t, 0.0) / PUFFS, 1.0 / 0.72), rb = mix(s.y, s.z, pow(hb, 0.62));
+		vec3 b = vec3(axis(i, hb), hb * s.x), side = vec3(cos(a), sin(a), 0.0);
+		f = max(f, 1.0 - length(p - b - side * rb * 0.42) / (rb * (0.72 + 0.25 * n)));
+		f = max(f, 1.0 - length(p - b + side * rb * (0.42 + 0.2 * n) - vec3(0.0, 0.0, rb * 0.60)) / (rb * (0.84 - 0.25 * n)));
+	}
+	f = mix(1.0 - length(d) / (R * 0.95), f, min(u_puff.x * 1.5, 1.0)); // (without puffs: a column)
+	vec3 w = vec3(d / R * 0.20, u * 0.17) + k;
+	float b0 = textureLod(u_vol, w, 0.0).r;
+	float rough = 0.35 + 0.65 * u_puff.x;
+	f += (b0 - 0.50) * 1.25 * rough;
+	if (f <= 0.0) return 0.0;
+	if (fine) {
+		float b1 = textureLod(u_vol, w * 1.9 + 0.31, 0.0).g;
+		f -= ((1.0 - b1) * 0.30 + (1.0 - textureLod(u_vol, w.yxz * 4.3, 0.0).g) * 0.16) * rough;
+		g_fold = mix(1.0, smoothstep(0.15, 0.75, b0 * 0.6 + b1 * 0.4), min(u_puff.x, 1.0));
+	}
+	return smoothstep(0.0, 0.16, f) * smoothstep(1.22, 0.45, h) * smoothstep(-0.02, 0.03, h) * s.w;
+}
+vec2 box(vec3 e, vec3 inv, int i) // where a line goes in and out of the space it can fill
+{
+	vec4 s = u_vsize[i];
+	vec2 w = vec2(0.30, 0.13) * u_puff.z * s.x * 1.5;
+	vec3 a = (u_vent[i].xyz - vec3(s.zz * 2.1, 2.0) - e) * inv, b = (u_vent[i].xyz + vec3(s.zz * 2.1 + w, s.x * 1.25) - e) * inv, lo = min(a, b), hi = max(a, b);
+	return vec2(max(max(lo.x, lo.y), max(lo.z, 0.0)), min(hi.x, min(hi.y, hi.z)));
+}
+void vents(vec3 dir, bool ground)
+{
+	if (ground) { // their shade on what lies below
+		vec3 g = u_eye.xyz + dir + vec3(0.0, 0.0, 1.0);
+		float od = 0.0;
+		for (int i = 0; i < u_nvents; i++) {
+			vec2 c = box(g, 1.0 / u_sunw.xyz, i);
+			if (c.y > c.x) for (int k = 0; k < 7; k++) od += ventAt(g + u_sunw.xyz * mix(c.x, c.y, (float(k) + 0.5) / 7.0), i, false) * (c.y - c.x) / 7.0;
+		}
+		o *= 1.0 - 0.5 * (1.0 - exp(-od * 0.035)) * min(u_sunw.w, 1.0);
+	}
+	float far_ = length(dir), T = 1.0, j = ign(gl_FragCoord.xy + u_cloud.w * 5.588238 + 17.0);
+	vec3 n = dir / far_, S = vec3(0.0);
+	float mu = max(dot(n, u_sunw.xyz), 0.0), phase = 0.85 + 0.9 * mu * mu * mu * mu;
+	if (!ground) far_ = 1e6;
+	for (int i = 0; i < u_nvents && T > 0.02; i++) { // (the nearest first)
+		vec2 c = box(u_eye.xyz, 1.0 / n, i);
+		c.y = min(c.y, far_);
+		if (c.y <= c.x) continue;
+		vec4 s = u_vsize[i];
+		const int N = 52;
+		float st = (c.y - c.x) / float(N);
+		for (int k = 0; k < N && T > 0.02; k++) {
+			vec3 q = u_eye.xyz + n * (c.x + (float(k) + j) * st);
+			float d = ventAt(q, i, true);
+			if (d < 0.004) continue;
+			float h = clamp((q.z - u_vent[i].z) / s.x, 0.0, 1.0), R = mix(s.y, s.z, pow(h, 0.62));
+			float od = (ventAt(q + u_sunw.xyz * R * 0.16, i, false) * 0.24 + ventAt(q + u_sunw.xyz * R * 0.45, i, false) * 0.36 + ventAt(q + u_sunw.xyz * R * 0.95, i, false) * 0.6 + ventAt(q + u_sunw.xyz * R * 1.7, i, false) * 0.9) * R;
+			float fold = g_fold, lit = (0.82 * exp(-od * 0.080) + 0.18 * exp(-od * 0.02)) * (0.55 + 0.45 * fold), up = (0.5 + 0.5 * clamp((q.z - u_vent[i].z) / (R * 2.0), 0.0, 1.0)) * (0.45 + 0.75 * fold);
+			vec3 ash = mix(vec3(0.44, 0.40, 0.39), vec3(0.74, 0.73, 0.74), smoothstep(0.02, 0.55, h));
+			vec3 col = ash * (mix(u_ambient, vec3(0.86), 0.5) * vec3(0.25, 0.27, 0.31) * up + mix(u_sunc, vec3(0.88), 0.4) * 1.30 * lit * phase * min(u_sunw.w, 1.4)) * u_all;
+			float r = length(q - u_vent[i].xyz) / s.y; // the fire below, from inside
+			col += vec3(1.9, 0.46, 0.09) * u_puff.w * (0.8 + 0.2 * sin(u_puff.y * 9.0 + u_vent[i].w)) * (0.22 + 2.4 * (1.0 - fold) * (1.0 - fold)) * (exp(-r * 1.25) * 2.4 + 0.12 * exp(-r * 0.42)); // (it shines out of the folds)
+			float a = 1.0 - exp(-d * st * 6.5 / max(R, 3.0));
+			S += T * a * col, T *= 1.0 - a;
+		}
+	}
+	T = smoothstep(0.02, 1.0, T);
+	o = vec4(S + T * o.rgb, o.a * T);
+}
+void fog(float z, vec3 dir)
+{
 	float high = u_cloud.x * 1.75 * 1.2 + 8.0;
 	if (dir.z > -1.0) return;
 	float t0 = clamp((high - u_eye.z) / dir.z, 0.0, 1.0), t1 = z > 0.0 ? 1.0 : 1e9;
@@ -449,6 +534,15 @@ void main()
 	T = smoothstep(0.015, 1.0, T);
 	o = vec4(S, T);
 }
+void main()
+{
+	o = vec4(0.0, 0.0, 0.0, 1.0);
+	float z = depthAt(u_depth, ivec2(gl_FragCoord.xy) * 2);
+	vec3 p = viewPos(v_uv, z > 0.0 ? z : 9000.0);
+	vec3 dir = turn(vec3(p.x, -p.y * u_pitch.x - p.z * u_pitch.y, p.y * u_pitch.y - p.z * u_pitch.x), -u_eye.w);
+	if (u_cloud.x >= 0.0) fog(z, dir);
+	if (u_nvents > 0) vents(dir, z > 0.0);
+}
 )";
 
 // volumetric sunlight: march the view ray through the shadow map (half resolution, noise averaged by TAA)
@@ -459,6 +553,8 @@ uniform mat4 u_lmat;
 uniform vec4 u_sun;   // view direction toward the sun, w strength
 uniform vec4 u_march; // x max distance, y frame noise, z near start
 uniform vec3 u_down;  // sin, cos of the camera's pitch, its height; 0: a sky, no ground outside the map
+uniform sampler2D u_lit; // LIGHT_FS; a: 0 where the unexplored is
+uniform float u_keep; // 0: that stays black
 out vec4 o;
 void main()
 {
@@ -482,7 +578,7 @@ void main()
 	float mu = dot(dir, u_sun.xyz);
 	float phase = 0.35 + 0.65 * pow(max(mu, 0.0), 6.0);
 	float amount = clamp((tmax - t0) / u_march.x, 0.0, 1.0);
-	o = vec4(vec3(lit * phase * amount), amount);
+	o = vec4(vec3(lit * phase * amount * max(u_keep, texelFetch(u_lit, ivec2(v_uv * vec2(textureSize(u_lit, 0))), 0).a)), amount);
 }
 )";
 

@@ -1,7 +1,7 @@
 // The game's side of the map: instead of its painter, everything in sight is read from the game's own tables (the same ones
 // the painter used, function by function) and handed to the renderer. Its picture gets a key colour there, so that what the
 // game puts over the map later, dialogs and texts, still shows.
-// Addresses: h3hota.exe (HotA 1.8), the code of Shadow of Death 3.2 with HotA's changes; HD Mod's own hooks stay in place.
+// Addresses: h3hota.exe (HotA 1.8) and h3era.exe (WoG), both the code of Shadow of Death 3.2 with changes; HD Mod's own hooks stay in place.
 #include "scene.h"
 #include "config.h"
 #include <algorithm>
@@ -195,15 +195,25 @@ static uint32_t river(uint32_t c) // the purple of mouths and lakes: as our rive
 static const uint32_t FLAG[9] = { 0xff0000ff, 0xffff5231, 0xff52739c, 0xff299442, 0xff0084ff, 0xffa5298c, 0xffa59c08, 0xff8c7bc6, 0xff848484 }; // ABGR; the last: nobody's
 
 // flag: whose colour the flag pixels get, -2: they are nothing; -3: and the water painted around it is foam (rocks in the sea); -4: and its water is a river's
+static int vent_of(const Def* d) // 1 + which of VENTS; 0: no volcano, or with the smoke it was painted with
+{
+	if (cfg.volcano <= 0) return 0;
+	static std::unordered_map<uint64_t, int> known;
+	const auto [it, fresh] = known.try_emplace(name_key(d), 0);
+	if (fresh) for (const Vent& v : VENTS) if (!_strnicmp(d->name, v.name, 12)) it->second = 1 + int(&v - VENTS);
+	return it->second;
+}
 static const Img* image(const Def* d, int g, int f, int flag)
 {
-	const uint64_t k = name_key(d) * 31 + ((uint64_t)g << 24 | (uint64_t)f << 8 | (uint8_t)(flag + 4));
+	const int vent = vent_of(d);
+	const uint64_t k = name_key(d) * 31 + ((uint64_t)(vent != 0) << 40 | (uint64_t)g << 24 | (uint64_t)f << 8 | (uint8_t)(flag + 4));
 	if (auto it = s_img.find(k); it != s_img.end()) return &it->second;
 	const DefFrame* q = d->group[g]->f[f];
 	Img m;
 	std::vector<uint8_t> px;
 	std::vector<uint32_t> col;
 	if (!pixels(d, g, f, px, &col)) { LOGONCE("sprite %.12s %d %d can't be read", d->name, g, f); return &(s_img[k] = m); }
+	if (vent) for (int y = 0; y < q->h && q->y + y < VENTS[vent - 1].cut; y++) std::fill_n(px.begin() + (size_t)y * q->w, q->w, (uint8_t)0);
 	auto solid = [&](uint8_t p) { // 0..7: nothing, shadows (ours are real) and the flag by their bright colours; many pictures have dark colours of their own there
 		if (p > 7) return true;
 		return p && (!bright(d, p) || (p == 5 && flag >= -1));
@@ -401,8 +411,50 @@ static void find_tables(const char* adv) // where this version keeps them: by th
 		}
 		logf("no table with %s", name), at_ = 0;
 	};
-	look("dirttl.def", s_terrain), look("ah00_.def", s_heroes), look("ab01_.def", s_boats), look("abm01_.def", s_foam), look("abf01l.def", s_boatflags);
+	look("dirttl.def", s_terrain), GetModuleHandleA("HotA.dll") ? look("ah00_.def", s_heroes) : void(s_heroes = 0), look("ab01_.def", s_boats), look("abm01_.def", s_foam), look("abf01l.def", s_boatflags);
 	logf("sprite tables: ground %x, heroes %x, boats %x %x %x", s_terrain, s_heroes, s_boats, s_foam, s_boatflags);
+}
+
+// Without HotA, a hero's picture goes by the class alone, and plugins put more classes in just there: so the game's own lines
+// look it up, at 0x410180 (esi: the hero, edi: the map manager), and we come back where it has it (eax)
+static void* s_ask;
+static __declspec(naked) void asked()
+{
+	__asm {
+		cmp s_ask, 0
+		jne ours
+		mov ecx, [eax + 28h]
+		test ecx, ecx
+		push 41018fh
+		ret
+	ours:
+		mov esp, s_ask
+		mov s_ask, 0
+		pop ebp
+		pop ebx
+		pop edi
+		pop esi
+		ret
+	}
+}
+static __declspec(naked) const Def* __cdecl ask_body(const char* adv, const char* hero)
+{
+	__asm {
+		push esi
+		push edi
+		push ebx
+		push ebp
+		mov edi, [esp + 20]
+		mov esi, [esp + 24]
+		mov s_ask, esp
+		push 410180h
+		ret
+	}
+}
+static bool can_ask()
+{
+	static const bool ok = at<uint16_t>(0x410180) == 0x4e8b && at<uint32_t>(0x41018a) == 0x8528488b && at<uint8_t>(0x41018e) == 0xc9 && hook(0x41018a, asked, 5);
+	return ok;
 }
 
 static void check_map(const char* adv)
@@ -520,7 +572,7 @@ static std::shared_ptr<World> gather(const char* adv, int X, int Y, int Z)
 				known = tx >= 0 && ty >= 0 && tx < map.w && ty < map.h && !w->fog[(size_t)ty * map.w + tx];
 		if (!known) return;
 		Spr s = { x, y, i->u, i->v, i->w, i->h, i->ox, i->oy, i->layer, (uint8_t)fxs, (uint16_t)shape_for(is_def(body) && frames(body, g) ? body : d, g, t), (uint16_t)type, uid, i->ex, i->ey, i->emit, i->glow, x + d->w / 2.f };
-		s.ay = y - s_shape[s.shape].foot;
+		s.ay = y - s_shape[s.shape].foot, s.vent = (uint8_t)vent_of(d);
 		k.i = (uint32_t)list.size();
 		list.push_back(s), order.push_back(k);
 	};
@@ -547,7 +599,7 @@ static std::shared_ptr<World> gather(const char* adv, int X, int Y, int Z)
 			if (s_boats) put(*(Def**)(adv + s_boats + kind * 4), g, f, owner, nullptr, x - 32, y + 32, fxs, 8, uid, k);
 		} else {
 			const int sex = *(int*)(at<char*>(0x67dce8) + id * 0x5c) & 1;
-			const Def* body = s_heroes ? *(Def**)(adv + s_heroes + (cls * 2 + sex) * 4) : nullptr;
+			const Def* body = s_heroes ? *(Def**)(adv + s_heroes + (cls * 2 + sex) * 4) : can_ask() ? ask_body(adv, h) : nullptr;
 			put(*(Def**)(adv + 0x16c + owner * 4), g, counter + f, owner, nullptr, x - 32, y + 32, fxs, 0x22, uid + 1, k, body);
 			put(body, g, f, owner, nullptr, x - 32, y + 32, fxs, 0x22, uid, k);
 		}
@@ -719,7 +771,7 @@ bool picture_is_map(float x, float y) // nothing of the interface there
 	return X >= 0 && Y >= 0 && X < s_pw && Y < s_ph && s_pmap && (s_pic[(size_t)Y * s_pw + X] & 0xffffff) == KEY;
 }
 
-// The functions of the game's that are called here begin as they did in HotA 1.8.1, or with another mod's jump
+// The functions of the game's that are called here begin as they did in HotA 1.8.1 and ERA's WoG, or with another mod's jump
 static bool known()
 {
 	static const uint32_t F[][2] = { { 0x403f20, 0x56ec8b55 }, { 0x40de10, 0x83ec8b55 }, { 0x40e2c0, 0x83ec8b55 }, { 0x40f250, 0x8bf18b56 }, { 0x40f350, 0x83ec8b55 }, { 0x40fc80, 0x8b1e518b }, { 0x415d40, 0x56ec8b55 },
@@ -730,7 +782,7 @@ static bool known()
 }
 bool record_init()
 {
-	if (!known() || !(o_draw = (draw_t)hook_over(0x40f350, h_draw))) { logf("this isn't the game I know (HotA 1.8.1): its own picture stays"); return false; } // (over HD Mod's painter)
+	if (!known() || !(o_draw = (draw_t)hook_over(0x40f350, h_draw))) { logf("this isn't the game I know (HotA 1.8.1 or WoG with ERA): its own picture stays"); return false; } // (over HD Mod's painter)
 	logf("map painter: %p, was %p", h_draw, o_draw);
 	battle_init();
 	return true;

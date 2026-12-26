@@ -165,12 +165,13 @@ struct FrameHead { void* vt; char name[12]; uint32_t _[3]; int32_t bytes, _1, pa
 struct DefHead { void* vt; char name[12]; uint32_t _[3]; struct { int32_t n, room; FrameHead** f; }** group; void *pal16, *pal24; int32_t groups; int32_t* have; int32_t w, h; };
 typedef void(__thiscall* def_t)(DefHead*, int, int, int, int, int, int, void*, int, int, int, int, int, int, int);
 static def_t o_def[3]; // 0: 47b610 missiles; 1: 47b680 creatures, obstacles, heroes; 2: 47ba90 spells
-static bool flat_obstacle(const DefHead* d) // what the game knows of the obstacles on this field says so
+static const char* obstacle(const DefHead* d) // what the game knows of the obstacles on this field
 {
 	const char *p = *(char**)(CM + 0x13d5c), *e = *(char**)(CM + 0x13d60);
-	if (p && p < e && e - p < 0x18 * 200) for (; p < e; p += 0x18) if (*(void**)p == d) return (*(char**)(p + 4))[7] & 1;
-	return s_on && !s_heroes;
+	if (p && p < e && e - p < 0x18 * 200) for (; p < e; p += 0x18) if (*(void**)p == d) return *(char**)(p + 4);
+	return nullptr;
 }
+static bool flat_obstacle(const DefHead* d) { const char* o = obstacle(d); return o ? o[7] & 1 : s_on && !s_heroes; }
 static int feet(DefHead* d) // the canvas row its feet stand on: the lowest it has while it just stands, if that's about where the ground is
 {
 	static std::unordered_map<std::string, int> known;
@@ -225,10 +226,11 @@ static void draw_def(int which, DefHead* d, int g, int f, int sx, int sy, int w,
 	if (fx < 0 || fy < 0 || fw < 1 || fh < 1 || fx + fw > d->w || fy + fh > d->h) fx = fy = 0, fw = d->w, fh = d->h;
 	const int left = x - sx - s_x0, top = y - sy - s_y0;
 	const bool creature = d->w == 450 && d->h == 400, hero = d->w == 150 && d->h == 175, banner = !_strnicmp(d->name, "cmflag", 6);
-	int kind = which == 1 ? K_THING : K_SOFT, foot = d->h, bits = 0, type = 0;
+	const bool body = which == 1 || (which == 0 && obstacle(d)); // (HotA draws the obstacles like creatures, the game itself like missiles)
+	int kind = body ? K_THING : K_SOFT, foot = d->h, bits = 0, type = 0;
 	float ax = -1e9f;
 	uint32_t uid = 0, line = 0;
-	if (creature && which == 1) {
+	if (creature && body) {
 		foot = feet(d), kind = K_STAND, ax = left + (mirror ? 450.f - 196 : 196.f);
 		if (s_stack) {
 			const int i = (int)(s_stack - (CM + 0x54cc)) / 0x548;
@@ -236,13 +238,13 @@ static void draw_def(int which, DefHead* d, int g, int f, int sx, int sy, int w,
 			if (*(int*)(s_stack + 0x4c) <= 0 && g == 5 && f == d->group[g]->n - 1) kind = K_FLAT, bits = FX_FLAT; // a body on the ground
 			if (last) line = *(char**)(CM + 0x132c8) == s_stack ? 0xff40e8ff : 0xffffe080;
 		} else uid = 0x31000 + left * 8; // someone in a tower
-	} else if (which == 1 && (hero || banner)) {
+	} else if (body && (hero || banner)) {
 		foot = 127 - top, kind = K_STAND, ax = left < 300 ? 32.f : 768.f, uid = (left < 300 ? 0x32000 : 0x32010) + banner, type = hero ? 1 : 0, s_heroes = true;
-	} else if (which == 1) {
+	} else if (body) {
 		uid = 0x36000 + (uint32_t)(left * 7919 + top * 31) % 0x9000;
 		if (flat_obstacle(d)) kind = K_FLAT, bits = FX_FLAT;
 	}
-	else if (which != 1) {
+	else if (!body) {
 		bits = FX_SOFT | FX_GLOW;
 		if (s_stack) foot = s_sy - 4 - top, ax = (float)s_sx, uid = 0x33000 + (int)(s_stack - (CM + 0x54cc)) / 0x548 * 8;
 		else if (s_missile) {

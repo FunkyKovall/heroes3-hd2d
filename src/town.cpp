@@ -28,7 +28,7 @@ bool town_on()
 {
 	if (!cfg.on || !cfg.town || !WM || s_bad) return false;
 	const char* d = dialog();
-	if (d) for (const char* p = *(char**)(WM + 0x50); p; p = *(char**)(p + 8)) if (p == d) return *(int*)(d + 0x20) >= TOWN_W && back() && *(int*)(back() + 0x24) == TOWN_W && *(int*)(back() + 0x28) == TOWN_H && (uint8_t)(*(char**)(mgr() + 0x38))[4] < TOWNS;
+	if (d) for (const char* p = *(char**)(WM + 0x50); p; p = *(char**)(p + 8)) if (p == d) return *(int*)(d + 0x20) >= TOWN_W && back() && *(int*)(back() + 0x24) == TOWN_W && *(int*)(back() + 0x28) == TOWN_H && (uint8_t)(*(char**)(mgr() + 0x38))[4] < (GetModuleHandleA("HotA.dll") ? TOWNS : 9); // (a WoG mod's own tenth town: as it is painted)
 	return false;
 }
 

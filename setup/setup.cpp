@@ -1,7 +1,7 @@
 // The installer: one file that finds the game, puts Heroes III HD-2D into it, updates it and takes it out again.
 //   setup.exe                                  asks what to do
 //   setup.exe --install "folder" [--dlss] [--quiet]     setup.exe --remove "folder" [--quiet]
-// What it does to the game: three files (they are inside this one, in a cabinet), one number in HD Mod's hota.ini; DLSS on request, from NVIDIA.
+// What it does to the game: three files (they are inside this one, in a cabinet), one number in HD Mod's settings (hota.ini, WoG: era.ini); DLSS on request, from NVIDIA.
 #define NOMINMAX
 #include <windows.h>
 #include <bcrypt.h>
@@ -17,7 +17,11 @@
 #include <vector>
 typedef std::wstring S;
 
-static const wchar_t *NAME = L"Heroes III HD-2D", *GAME = L"h3hota HD.exe", *INI = L"\\_HD3_Data\\Settings\\hota.ini", *INI0 = L"\\_HD3_Data\\Settings\\#default#hota.ini", *KEPT = L".before-hd";
+static const wchar_t *NAME = L"Heroes III HD-2D", *KEPT = L".before-hd";
+static const struct Game { const wchar_t *exe, *plain, *ini, *ini0; } GAMES[] = { // what HD Mod makes of each, and its settings; one folder can hold both
+	{ L"\\h3hota HD.exe", L"\\h3hota.exe", L"\\_HD3_Data\\Settings\\hota.ini", L"\\_HD3_Data\\Settings\\#default#hota.ini" }, // Horn of the Abyss
+	{ L"\\h3era HD.exe", L"\\h3era.exe", L"\\_HD3_Data\\Settings\\era.ini", L"\\_HD3_Data\\Settings\\#default#era.ini" }, // Wake of Gods: ERA
+};
 static const wchar_t* OURS[] = { L"ddraw.dll", L"h3rt.exe", L"h3rt_nvngx.dll_forwarder.dll" }; // resources 1 .. 3
 static const wchar_t* DLSS = L"nvngx_dlss.dll"; // this very file is what was tested
 static const wchar_t* DLSS_URL = L"https://raw.githubusercontent.com/NVIDIA/DLSS/v310.9.1/lib/Windows_x86_64/rel/nvngx_dlss.dll";
@@ -40,7 +44,11 @@ static S why() // the last error, in words
 	FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, e, 0, b, 400, nullptr);
 	return b;
 }
-static bool is_game(const S& d) { return there(d + L"\\" + GAME) && (there(d + INI) || there(d + INI0)); }
+static const Game* game_in(const S& d, const Game* g = GAMES) // the first of them there, from g on
+{
+	for (; g < std::end(GAMES); g++) if (there(d + g->exe) && (there(d + g->ini) || there(d + g->ini0))) return g;
+	return nullptr;
+}
 static bool is_in(const S& d) // ours, not another wrapper's ddraw.dll
 {
 	if (HMODULE m = LoadLibraryExW((d + L"\\ddraw.dll").c_str(), nullptr, LOAD_LIBRARY_AS_DATAFILE)) {
@@ -75,7 +83,7 @@ static std::vector<S> find_games()
 	std::vector<S> o;
 	auto add = [&](S d) {
 		d = trim(d);
-		if (d.size() < 3 || d[1] != ':' || GetDriveTypeW(d.substr(0, 2).append(L"\\").c_str()) != DRIVE_FIXED || !is_game(d)) return; // (a network drive that isn't there takes ages)
+		if (d.size() < 3 || d[1] != ':' || GetDriveTypeW(d.substr(0, 2).append(L"\\").c_str()) != DRIVE_FIXED || !game_in(d)) return; // (a network drive that isn't there takes ages)
 		for (const S& q : o) if (!_wcsicmp(q.c_str(), d.c_str())) return;
 		o.push_back(d);
 	};
@@ -92,7 +100,7 @@ static std::vector<S> find_games()
 	add(me.substr(0, me.rfind('\\')));
 	// Windows remembers which programs were started
 	auto started = [&](const S& n) {
-		for (const wchar_t* e : { L"\\h3hota HD.exe", L"\\h3hota.exe", L"\\HotA_launcher.exe", L"\\HD_Launcher.exe" }) if (const size_t i = StrStrIW(n.c_str(), e) ? StrStrIW(n.c_str(), e) - n.c_str() : S::npos; i != S::npos) add(n.substr(0, i));
+		for (const wchar_t* e : { L"\\h3hota HD.exe", L"\\h3hota.exe", L"\\HotA_launcher.exe", L"\\h3era HD.exe", L"\\h3era.exe", L"\\HD_Launcher.exe" }) if (const size_t i = StrStrIW(n.c_str(), e) ? StrStrIW(n.c_str(), e) - n.c_str() : S::npos; i != S::npos) add(n.substr(0, i));
 	};
 	each_value(HKEY_CURRENT_USER, L"Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\MuiCache", started);
 	each_value(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Compatibility Assistant\\Store", started);
@@ -132,8 +140,8 @@ static bool rtx()
 }
 static bool running(const S& d) // Windows lets nobody write to a program that is running
 {
-	for (const wchar_t* n : { GAME, L"h3hota.exe", L"h3rt.exe", L"HD_Launcher.exe" }) {
-		HANDLE h = CreateFileW((d + L"\\" + n).c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+	for (const wchar_t* n : { GAMES[0].exe, GAMES[0].plain, GAMES[1].exe, GAMES[1].plain, L"\\h3rt.exe", L"\\HD_Launcher.exe" }) {
+		HANDLE h = CreateFileW((d + n).c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
 		if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
 		else if (GetLastError() == ERROR_SHARING_VIOLATION) return true;
 	}
@@ -239,29 +247,34 @@ static S unpack(const S& d) // the three files, from the cabinet in this one
 }
 static S install(const S& d)
 {
-	const S ini = d + INI, dd = d + L"\\ddraw.dll";
-	std::string t;
-	size_t a, b;
-	if (!there(ini) && !CopyFileW((d + INI0).c_str(), ini.c_str(), TRUE)) return L"HD Mod's settings file is missing. Start the game once with HD_Launcher.exe, then run this again."; // (HD Mod itself does the same at its first start)
-	if (!read(ini, t)) return L"HD Mod's settings cannot be read: " + why();
-	if (!mode_at(t, a, b)) return L"This HD Mod is too old. Start HD_Launcher.exe, let it update itself, then run this again.";
+	const S dd = d + L"\\ddraw.dll";
+	struct Set { S ini; std::string t; };
+	std::vector<Set> all;
+	for (const Game* g = GAMES; (g = game_in(d, g)); g++) { // everything that can go wrong first
+		Set q = { d + g->ini };
+		size_t a, b;
+		if (!there(q.ini) && !CopyFileW((d + g->ini0).c_str(), q.ini.c_str(), TRUE)) return L"HD Mod's settings file is missing. Start the game once with HD_Launcher.exe, then run this again."; // (HD Mod itself does the same at its first start)
+		if (!read(q.ini, q.t)) return L"HD Mod's settings cannot be read: " + why();
+		if (!mode_at(q.t, a, b)) return L"This HD Mod is too old. Start HD_Launcher.exe, let it update itself, then run this again.";
+		q.t.replace(a, b - a, " = 4");
+		all.push_back(q);
+	}
 	if (there(dd) && !is_in(d) && !MoveFileExW(dd.c_str(), (dd + KEPT).c_str(), MOVEFILE_REPLACE_EXISTING)) return L"The ddraw.dll of another program could not be put aside: " + why();
-	if (!there(ini + KEPT) && !CopyFileW(ini.c_str(), (ini + KEPT).c_str(), TRUE)) return L"HD Mod's settings could not be backed up: " + why();
+	for (const Set& q : all) if (!there(q.ini + KEPT) && !CopyFileW(q.ini.c_str(), (q.ini + KEPT).c_str(), TRUE)) return L"HD Mod's settings could not be backed up: " + why();
 	if (const S e = unpack(d); !e.empty()) return e;
-	t.replace(a, b - a, " = 4");
-	if (!write(ini, t.data(), t.size())) return L"HD Mod's settings could not be written: " + why();
+	for (const Set& q : all) if (!write(q.ini, q.t.data(), q.t.size())) return L"HD Mod's settings could not be written: " + why();
 	return L"";
 }
 static S remove(const S& d)
 {
-	const S ini = d + INI, dd = d + L"\\ddraw.dll";
+	const S dd = d + L"\\ddraw.dll";
 	std::string t, was, x;
 	if (is_in(d) && !DeleteFileW(dd.c_str())) return L"ddraw.dll could not be removed: " + why();
 	for (const wchar_t* f : { OURS[1], OURS[2], L"h3hd.ini", L"h3hd.log", L"h3rt.log" }) DeleteFileW((d + L"\\" + f).c_str());
 	if (read(d + L"\\" + DLSS, x) && sha(x) == DLSS_SHA) DeleteFileW((d + L"\\" + DLSS).c_str()); // (another one was the player's own doing)
 	if (there(dd + KEPT)) MoveFileW((dd + KEPT).c_str(), dd.c_str());
 	size_t a, b, p, q;
-	if (read(ini + KEPT, was) && mode_at(was, p, q) && read(ini, t) && mode_at(t, a, b)) { // only the drawing mode goes back: what was set since stays
+	for (const Game& g : GAMES) if (const S ini = d + g.ini; read(ini + KEPT, was) && mode_at(was, p, q) && read(ini, t) && mode_at(t, a, b)) { // only the drawing mode goes back: what was set since stays
 		t.replace(a, b - a, was, p, q - p);
 		if (!write(ini, t.data(), t.size())) return L"HD Mod's settings could not be written: " + why();
 		DeleteFileW((ini + KEPT).c_str());
@@ -317,7 +330,7 @@ static S choose()
 	IFileOpenDialog* d;
 	if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d)))) return o;
 	d->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
-	d->SetTitle(L"The folder of Heroes III with Horn of the Abyss (the one with h3hota HD.exe)");
+	d->SetTitle(L"The folder of Heroes III: Horn of the Abyss (the one with h3hota HD.exe) or Wake of Gods (h3era HD.exe)");
 	IShellItem* i;
 	PWSTR p;
 	if (SUCCEEDED(d->Show(nullptr)) && SUCCEEDED(d->GetResult(&i))) { if (SUCCEEDED(i->GetDisplayName(SIGDN_FILESYSPATH, &p))) o = p, CoTaskMemFree(p); i->Release(); }
@@ -334,9 +347,11 @@ static bool may_write(const S& d)
 }
 static int work(const S& d, bool in, bool dlss, const S& url, bool raised) // 0: done
 {
-	if (!is_game(d)) {
-		say(L"That is not the game's folder", there(d + L"\\h3hota.exe") ? L"Horn of the Abyss is there, but HD Mod has not been set up yet: \"h3hota HD.exe\" is missing. Start HD_Launcher.exe in that folder once, then run this again."
-			: there(d + L"\\HOMM3 2.0.exe") ? L"This is Ubisoft's HD Edition. It cannot run Horn of the Abyss, which this needs. The Complete edition from GOG or Steam can." : L"It needs Heroes III with Horn of the Abyss and HD Mod: the folder with \"h3hota HD.exe\" in it.\n\nHorn of the Abyss is free: <a href=\"https://h3hota.com/en/download\">h3hota.com</a>", TD_WARNING_ICON);
+	const Game* game = game_in(d);
+	if (!game) {
+		const wchar_t* half = there(d + GAMES[0].plain) ? L"Horn of the Abyss is there, but HD Mod has not been set up yet: \"h3hota HD.exe\" is missing." : there(d + GAMES[1].plain) ? L"Wake of Gods is there, but HD Mod has not been set up yet: \"h3era HD.exe\" is missing." : nullptr;
+		say(L"That is not the game's folder", half ? S(half) + L" Start HD_Launcher.exe in that folder once, then run this again."
+			: there(d + L"\\HOMM3 2.0.exe") ? L"This is Ubisoft's HD Edition. It cannot run Horn of the Abyss or Wake of Gods, one of which this needs. The Complete edition from GOG or Steam can." : L"It needs Heroes III with HD Mod and either Horn of the Abyss (the folder with \"h3hota HD.exe\" in it) or Wake of Gods, the ERA package (\"h3era HD.exe\").\n\nHorn of the Abyss is free: <a href=\"https://h3hota.com/en/download\">h3hota.com</a>", TD_WARNING_ICON);
 		return 1;
 	}
 	while (running(d)) {
@@ -378,7 +393,7 @@ static int work(const S& d, bool in, bool dlss, const S& url, bool raised) // 0:
 		a.foot = L"To take it out again, run this file once more.";
 		if (!raised) a.links = { { 100, L"Play now" } };
 	} else a.title = L"Removed", a.text = L"The game is as it was before. Your saves were never touched.";
-	if (a.show() == 100) ShellExecuteW(nullptr, L"open", (d + L"\\" + GAME).c_str(), nullptr, d.c_str(), SW_SHOWNORMAL);
+	if (a.show() == 100) ShellExecuteW(nullptr, L"open", (d + game->exe).c_str(), nullptr, d.c_str(), SW_SHOWNORMAL);
 	return 0;
 }
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
@@ -406,13 +421,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 		Ask a;
 		if (games.size() > 6) games.resize(6);
 		a.title = games.empty() ? L"Where is Heroes III?" : L"Heroes III with real light, depth and living towns";
-		a.text = games.empty() ? L"The game was not found by itself. It needs Heroes III with <a href=\"https://h3hota.com/en/download\">Horn of the Abyss</a> (free) and its HD Mod." : games.size() == 1 ? L"Found your game:\n" + games[0] : L"Which one?";
+		a.text = games.empty() ? L"The game was not found by itself. It needs Heroes III with <a href=\"https://h3hota.com/en/download\">Horn of the Abyss</a> or Wake of Gods (the ERA package), both free, and HD Mod." : games.size() == 1 ? L"Found your game:\n" + games[0] : L"Which one?";
 		if (games.size() > 1) for (size_t i = 0; i < games.size(); i++) a.radios.push_back({ 200 + (int)i, games[i] });
 		a.radio = 200 + at;
 		if (!games.empty()) a.links = { { 100, L"Install\nOr update. Adds three files to the game folder and changes one HD Mod setting. Your saves stay as they are." }, { 101, L"Remove\nPuts everything back as it was." } };
-		a.links.push_back({ 102, games.empty() ? L"Show me the folder\nThe one with \"h3hota HD.exe\" in it." : L"Another folder ..." });
+		a.links.push_back({ 102, games.empty() ? L"Show me the folder\nThe one with \"h3hota HD.exe\" or \"h3era HD.exe\" in it." : L"Another folder ..." });
 		if (card && !games.empty()) a.tick = L"Also get DLSS for your RTX card: sharper and faster (56 MB, from NVIDIA's GitHub page, under NVIDIA's licence)", a.ticked = tick;
-		a.foot = L"Free and open source: <a href=\"https://github.com/flamacore/heroes3-hd2d\">github.com/flamacore/heroes3-hd2d</a>\nMade by a fan. Not by the HotA Crew, HD Mod's author or Ubisoft.";
+		a.foot = L"Free and open source: <a href=\"https://github.com/flamacore/heroes3-hd2d\">github.com/flamacore/heroes3-hd2d</a>\nMade by a fan. Not by the HotA Crew, the WoG and ERA teams, HD Mod's author or Ubisoft.";
 		a.close = TDCBF_CANCEL_BUTTON;
 		a.on = [&](HWND w, UINT m, WPARAM b) {
 			if (m == TDN_RADIO_BUTTON_CLICKED) at = (int)b - 200;
@@ -424,7 +439,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 		if (k != 102) return 0;
 		const S d = choose();
 		if (d.empty()) continue;
-		if (!is_game(d)) { work(d, true, false, url, true); continue; } // (says what is missing)
+		if (!game_in(d)) { work(d, true, false, url, true); continue; } // (says what is missing)
 		games.insert(games.begin(), d), at = 0;
 	}
 }

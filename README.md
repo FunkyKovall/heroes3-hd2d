@@ -1,7 +1,7 @@
 # Heroes III HD-2D
 
-**A modern renderer for _Heroes of Might and Magic III_ with _Horn of the Abyss_: the adventure map, the battles and all twelve towns as
-living 3D scenes, with sunlight, real shadows, moving water, ray tracing and DLSS. Every creature, hero, town and
+**A modern renderer for _Heroes of Might and Magic III_ with _Horn of the Abyss_ or _Wake of Gods_: the adventure map, the battles and
+every town as living 3D scenes, with sunlight, real shadows, moving water, ray tracing and DLSS. Every creature, hero, town and
 map object is still the picture its artists painted.**
 
 <p align="center">
@@ -26,7 +26,15 @@ Everything on this page that wasn't in the original game, the Bulwark town first
 - 🖥️ Thanks as well to **Alexander Barinov (baratorch)** for [HD Mod](https://sites.google.com/site/heroes3hd/eng), which brought the game to
   modern screens and which this renderer builds on.
 
-<sub>This is an independent fan project. It is not made, endorsed or supported by the HotA Crew or by HD Mod's author, so please bring its bugs
+### And thank you, WoG and ERA teams
+
+**Wake of Gods** was there first: commanders, creatures of an eighth level and a script language that let players rebuild the game themselves. The
+**[ERA Project](https://github.com/ERA-Projects/era-project-eng)** (its engine is by Berserker) carries it on today, with new mods and steady
+updates. Since version 0.1.7 this renderer works with it too.
+
+- ⚔️ **Get Wake of Gods with ERA:** [GitHub](https://github.com/ERA-Projects/era-project-eng/releases) · [Discord](https://discord.gg/bvfJGZe)
+
+<sub>This is an independent fan project. It is not made, endorsed or supported by the HotA Crew, the WoG and ERA teams or HD Mod's author, so please bring its bugs
 [here](https://github.com/flamacore/heroes3-hd2d/issues), not to them. None of their files are in this repository or its downloads. The HotA Crew
 doesn't take donations: the Sponsor button on this page is for this renderer only.</sub>
 
@@ -43,11 +51,13 @@ finished picture, as in any other game.
 
 - 🗺️ **The adventure map in perspective:** hills of trees and rocks with real shadows, lava that glows, camp fires that light their
   surroundings. Zoom with the mouse wheel.
-- 🌫️ **A fog of war worth the name:** the unexplored world lies under slow, rolling smoke.
+- 🌫️ **A fog of war worth the name:** the unexplored world lies under slow, rolling smoke. Prefer the plain black of the original? **Ctrl+Shift+F** turns the smoke off and on.
+- 🌋 **Volcanoes that smoke:** thick, rolling clouds that glow at the crater, drift with the wind and shade the ground.
 - 🌊 **A living sea:** waves, foam, clear shallows, and boats and islands mirrored in the water.
 - ⚔️ **Battles in a real field:** trees, rocks and cliffs all around, for every kind of ground. Turn the view with the middle mouse button.
 - 🏰 **Sieges with real castles:** walls, towers, gate and moat in 3D, in the style of each town, and they break as the siege goes on.
-- 🏘️ **All twelve towns, full screen:** depth, sunlight, water, smoke, snow and birds, Cove, Factory and Bulwark included. Late in the week
+- 🏘️ **Every town, full screen:** depth, sunlight, water, smoke, snow and birds, in all twelve of HotA, with Cove, Factory and Bulwark, and the nine of
+  Wake of Gods. Late in the week
   evening comes, and the windows light up.
 - 🌙 **Day and night as you like:** the sun moves with the days of the week. Pull it down to 0, and only fires, lamps and magic light the world.
 - 💡 **Ray tracing (optional, DXR 1.1):** traced shadows, ambient occlusion, bounced light and reflections in the water.
@@ -68,9 +78,20 @@ finished picture, as in any other game.
 | <img src="docs/media/battle.webp" width="400" alt="A battle on lava ground, the camera turning around it"> | <img src="docs/media/spell.webp" width="400" alt="Angels on a meadow under a rain of burning light"> |
 
 <p align="center">
+  <img src="docs/media/volcano.webp" width="640" alt="A volcano with its painted smoke, then with a thick rolling cloud that glows at the crater">
+  <br><sub>A volcano, as it was painted and with the new smoke. It has seven settings of its own, and at 0 the painted smoke is back.</sub>
+</p>
+
+<p align="center">
   <img src="docs/media/fog.webp" width="400" alt="Rolling grey smoke around a small explored land with a town">
   <br><sub>The unexplored world.</sub>
 </p>
+
+### Wake of Gods
+
+| The map | A battle, with commanders and Lords of Thunder |
+|:---:|:---:|
+| <img src="docs/media/wog-map.webp" width="400" alt="A Wake of Gods map: forests, snowy mountains, a lake and camp fires"> | <img src="docs/media/wog-battle.webp" width="400" alt="A Wake of Gods battle in a misty swamp"> |
 
 ## Scene by scene
 
@@ -83,18 +104,21 @@ finished picture, as in any other game.
 | **Sea** | <img src="docs/media/fx-sea-off.webp" width="360" alt="Islands, as the game draws them"> | <img src="docs/media/fx-sea-on.webp" width="360" alt="The same islands in a moving sea"> |
 | **Lava** | <img src="docs/media/fx-lava-off.webp" width="360" alt="Lava land, as the game draws it"> | <img src="docs/media/fx-lava-on.webp" width="360" alt="The same land lit by its lava"> |
 
-<sub>The town, battle and siege pairs, the Bulwark clip and the smoke use the standard settings with DLSS. Everything else was filmed in play at
-2560×1440 with tuned light settings, ray tracing and DLAA. The unofficial DLSS 5 model is off in every picture on this page.</sub>
+<sub>The town, battle and siege pairs, the volcano and the Wake of Gods pictures use the standard settings, with DLSS except for Wake of Gods. The
+Bulwark clip and the smoke over the unexplored show the paler standard settings of version 0.1.6. Everything else was filmed in play at 2560×1440, with light
+settings close to today's standard ones, ray tracing and DLAA. The unofficial DLSS 5 model is off in every picture on this page.</sub>
 
 ---
 
 ## Installation
 
-You need Heroes III with **[Horn of the Abyss](https://h3hota.com/en/download)** and HD Mod: if your game folder has `h3hota HD.exe` in it, you
-are ready.
+You need Heroes III with HD Mod and one of these two:
+
+- **[Horn of the Abyss](https://h3hota.com/en/download)**: your game folder has `h3hota HD.exe` in it.
+- **[Wake of Gods, as the ERA package](https://github.com/ERA-Projects/era-project-eng)**: your game folder has `h3era HD.exe` in it.
 
 1. **Download [heroes3-hd2d-setup.exe](https://github.com/flamacore/heroes3-hd2d/releases/latest/download/heroes3-hd2d-setup.exe)** and start it.
-2. **Click Install.** It finds the game by itself. On an RTX card it also offers to get DLSS from NVIDIA.
+2. **Click Install.** It finds the game by itself, and if you have both, you choose. On an RTX card it also offers to get DLSS from NVIDIA.
 3. **Play** the way you always do.
 
 **Windows may say "Windows protected your PC"**, because the file isn't signed: certificates cost money every year, and this is a free hobby
@@ -111,7 +135,7 @@ are not touched.
 
 | | |
 |---|---|
-| **Game** | Heroes III Complete (or Shadow of Death) with Horn of the Abyss and HD Mod. Made and tested with HotA 1.8.1. If a HotA update changes the parts of the game it depends on, it keeps out of the way and you see the game's own picture until there is a new version here. Ubisoft's _HD Edition_ on Steam doesn't work, because it can't run HotA. |
+| **Game** | Heroes III Complete (or Shadow of Death) with HD Mod, and Horn of the Abyss or Wake of Gods (ERA). Tested with HotA 1.8.1 and with the ERA package 2.306, both plain and with the Knightmare Kingdoms mods. If an update changes the parts of the game it depends on, it keeps out of the way and you see the game's own picture until there is a new version here. Ubisoft's _HD Edition_ on Steam doesn't work, because it can't run either of them. |
 | **GPU** | OpenGL 4.6. Ray tracing needs DirectX Raytracing 1.1 (NVIDIA RTX 20 series or later, AMD RX 6000 or later). DLSS needs an NVIDIA RTX GPU. On Intel graphics ray tracing stays off, because the Intel driver tested refuses the pictures shared with the ray tracer. Developed on an RTX 4080 SUPER; **other graphics cards are untested**, so please report how it goes. |
 | **OS** | Windows 10 or 11, 64-bit. |
 
@@ -121,6 +145,7 @@ are not touched.
 |---|---|
 | **Ctrl+O** | Settings (Esc or Ctrl+O closes them) |
 | **Ctrl+Shift+O** | HD off and on, to compare with the original picture |
+| **Ctrl+Shift+F** | The smoke over the unexplored off and on; without it, it is plain black |
 | **F4** | Full screen and back, at any resolution. The picture is scaled up to the monitor; other proportions get black bars |
 | **Mouse wheel** | Zoom, on the map and in battles |
 | **Middle mouse button** | Turns the view in battles; twice puts it back |
@@ -146,7 +171,7 @@ Everything is in the menu (**Ctrl+O**) and applies at once.
 | DLSS 5 | strength, colour, style, model preset and more |
 | Light and shadow | sunlight, sky light, sun height and direction, shadows, ambient occlusion, fire and magic light, relief |
 | Ground and water | ground detail, waves, foam, water clarity, reflections |
-| Atmosphere | exposure, contrast, saturation, bloom, sun shafts, haze, the smoke over the unexplored, depth of field |
+| Atmosphere | exposure, contrast, saturation, bloom, sun shafts, haze, the smoke over the unexplored (on/off, height, brightness, movement), volcano smoke (thickness, height, width, puffs, speed, wind, glow), depth of field |
 
 Don't like one of them in 3D? *Battles in 3D* and *Towns in 3D* turn off separately. Every key of `h3hd.ini` and its default is listed in
 [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md#the-ini-file).
@@ -168,7 +193,8 @@ If you have NVIDIA's `nvngx_dlssnr.dll` from the DLSS 5 tool you use, put it in 
 - **Sprites are still sprites:** creatures, heroes and buildings are the game's own pictures standing in the scene. Very close up you see the
   original pixels.
 - **Towns have a fixed view.** They are paintings with depth, so the camera moves in them only a little.
-- **Tested with HotA 1.8.1 and one HD Mod version.** Plain Shadow of Death, WoG and ERA are not supported.
+- **Wake of Gods needs ERA.** The old stand-alone version (3.58) and plain Shadow of Death are untested, and the installer doesn't look for them. There are
+  many mods for ERA, and only a few of them were tried. ERA 3.0 isn't out yet, so it is untested too.
 - **If you pick another graphics mode in HD Mod's launcher,** this renderer stays off. Run the installer again to bring it back.
 
 ## 🚩 Bug and crash reports
@@ -179,7 +205,7 @@ name: change it if you don't want it public.
 
 ## How it works
 
-`ddraw.dll` stands in for DirectDraw and hooks the game's drawing functions, over HotA's and HD Mod's own changes. While the game draws, every
+`ddraw.dll` stands in for DirectDraw and hooks the game's drawing functions, over the changes of HotA, ERA and HD Mod. While the game draws, every
 picture is recorded with its place in the world, and the renderer builds the scene from that. The mouse goes the other way: a ray from your
 cursor finds the spot in the scene, and the game is handed the pixel that means the same place in its own flat view.
 
@@ -188,7 +214,8 @@ helper): [docs/BUILDING.md](docs/BUILDING.md).
 
 ## Credits & legal
 
-- **[Horn of the Abyss](https://h3hota.com)** is the work of the HotA Crew. **[HD Mod](https://sites.google.com/site/heroes3hd/eng)** is the work of
+- **[Horn of the Abyss](https://h3hota.com)** is the work of the HotA Crew, _In the Wake of Gods_ of the WoG Team, and
+  **[ERA](https://github.com/ERA-Projects/era-project-eng)** of Berserker and the ERA Project. **[HD Mod](https://sites.google.com/site/heroes3hd/eng)** is the work of
   Alexander Barinov. _Heroes of Might and Magic III_ was made by New World Computing and published by The 3DO Company in 1999.
 - Renderer made by flamacore. The same treatment, for other games: [Median XL HD-2D](https://github.com/flamacore/d2gl-mxl-hd),
   [Red Alert 2 HD-2D](https://github.com/flamacore/redalert2-recomp-hd), [Cossacks HD](https://github.com/flamacore/cossacks-hd),
@@ -200,7 +227,7 @@ helper): [docs/BUILDING.md](docs/BUILDING.md).
 - **NVIDIA DLSS:** `h3rt.exe` uses the NVIDIA DLSS / NGX SDK. NVIDIA, DLSS and RTX are trademarks of NVIDIA Corporation; NVIDIA's DLLs are not
   distributed here.
 
-This project is not affiliated with or endorsed by Ubisoft, the HotA Crew or HD Mod's author. _Heroes of Might and Magic_ is a trademark of Ubisoft
+This project is not affiliated with or endorsed by Ubisoft, the HotA Crew, the WoG and ERA teams or HD Mod's author. _Heroes of Might and Magic_ is a trademark of Ubisoft
 Entertainment. You need your own copy of the game; no game files are distributed here. The pictures on this page are screenshots of the game.
 
 The source code is under the [MIT licence](LICENSE). Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

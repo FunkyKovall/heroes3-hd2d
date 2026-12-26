@@ -120,7 +120,7 @@ void menu_frame(int w, int h, float fps, const World* fight) // (the renderer's 
 	ImGui::SetNextWindowPos(ImVec2(w * .5f, h * .5f), ImGuiCond_Appearing, ImVec2(.5f, .5f));
 	bool open = true;
 	if (ImGui::Begin("Heroes III HD-2D", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize)) {
-		ImGui::TextDisabled("%.0f fps   Ctrl+O or Esc closes   Ctrl+Shift+O: HD on/off   F4: full screen", fps);
+		ImGui::TextDisabled("%.0f fps   Ctrl+O or Esc closes   Ctrl+Shift+O: HD on/off   Ctrl+Shift+F: smoke over the unexplored on/off   F4: full screen", fps);
 		ImGui::TextDisabled("%s", rt_status());
 		ImGui::PushItemWidth(320 * s_ui);
 		if (ImGui::BeginTabBar("tabs")) {
@@ -133,6 +133,7 @@ void menu_frame(int w, int h, float fps, const World* fight) // (the renderer's 
 					continue;
 				}
 				if (!tab) continue;
+				ImGui::PushID(i); // (some labels are there twice)
 				if (o.items) ImGui::Combo(o.label, &(cfg.*o.i), o.items);
 				else if (o.i && o.lo == 0 && o.hi == 1) {
 					bool b = cfg.*o.i != 0;
@@ -140,6 +141,7 @@ void menu_frame(int w, int h, float fps, const World* fight) // (the renderer's 
 				} else if (o.i) ImGui::SliderInt(o.label, &(cfg.*o.i), (int)o.lo, (int)o.hi, "%d", ImGuiSliderFlags_AlwaysClamp);
 				else ImGui::SliderFloat(o.label, &(cfg.*o.f), o.lo, o.hi, o.hi >= 20 ? "%.0f" : "%.2f", ImGuiSliderFlags_AlwaysClamp);
 				if (o.help && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s", o.help);
+				ImGui::PopID();
 			}
 			if (tab) ImGui::EndTabItem();
 			ImGui::EndTabBar();

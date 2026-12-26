@@ -13,12 +13,12 @@ def wr(b, *p): open(os.path.join(*p), 'wb').write(b)
 def run(*a):
     r = subprocess.run([EXE, *a, '--quiet'], capture_output=True, timeout=30)
     return r.returncode, r.stdout.decode('utf8').strip()
-def game(name, mode=b'5', ini=True, exe=True):
-    d = os.path.join(top, name); os.makedirs(os.path.join(d, SET))
-    if exe: wr(b'x', d, 'h3hota HD.exe')
-    wr(b'x', d, 'h3hota.exe')
-    wr(TEXT.replace(b'%s', b'-1'), d, SET, '#default#hota.ini')
-    if ini: wr(TEXT.replace(b'%s', mode), d, SET, 'hota.ini')
+def game(name, mode=b'5', ini=True, exe=True, of='hota'):
+    d = os.path.join(top, name); os.makedirs(os.path.join(d, SET), exist_ok=True)
+    if exe: wr(b'x', d, 'h3%s HD.exe' % of)
+    wr(b'x', d, 'h3%s.exe' % of)
+    for k in ('hota', 'era'): wr(TEXT.replace(b'%s', b'-1'), d, SET, '#default#%s.ini' % k) # (HD Mod brings them all)
+    if ini: wr(TEXT.replace(b'%s', mode), d, SET, of + '.ini')
     return d
 def all_of(d): return {os.path.relpath(os.path.join(p, f), d): rd(p, f) for p, _, fs in os.walk(d) for f in fs}
 def ours(d): return all(rd(d, f) == rd(ROOT, s) for f, s in OURS.items())
@@ -37,6 +37,14 @@ try:
     wr(b'l', d, 'h3hd.log'); r = run('--remove', d); was[os.path.join(SET, 'hota.ini')] += b'<New> = 7\r\n'
     ok('remove: as before, later settings kept', r[0] == 0 and all_of(d) == was, r, sorted(set(all_of(d)) ^ set(was)))
     ok('remove twice does nothing', run('--remove', d)[0] == 0 and all_of(d) == was)
+
+    d = game('wog', of='era'); was = all_of(d); r = run('--install', d)
+    ok('Wake of Gods: installed, its own settings', r[0] == 0 and ours(d) and rd(d, SET, 'era.ini') == TEXT.replace(b'%s', b'4') and not os.path.exists(os.path.join(d, SET, 'hota.ini')), r)
+    r = run('--remove', d); ok('... and removed', r[0] == 0 and all_of(d) == was, r, sorted(set(all_of(d)) ^ set(was)))
+    d = game('both'); game('both', b'0', of='era'); was = all_of(d); r = run('--install', d)
+    ok('both in one folder: both set', r[0] == 0 and rd(d, SET, 'era.ini') == rd(d, SET, 'hota.ini') == TEXT.replace(b'%s', b'4'), r)
+    r = run('--remove', d); ok('... and both back as they were', r[0] == 0 and all_of(d) == was, r)
+    d = game('wog without HD Mod', exe=False, of='era'); r = run('--install', d); ok('Wake of Gods without HD Mod: refused', r[0] == 1 and 'h3era HD.exe' in r[1], r)
 
     d = game('wrapper'); wr(b'another wrapper', d, 'ddraw.dll'); was = all_of(d)
     r = run('--install', d); ok("another program's ddraw.dll is put aside", r[0] == 0 and ours(d) and rd(d, 'ddraw.dll.before-hd') == b'another wrapper', r)

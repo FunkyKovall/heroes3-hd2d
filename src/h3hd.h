@@ -1,4 +1,4 @@
-// h3hd: a ddraw.dll for Heroes of Might and Magic III HotA (with HD Mod) that draws the adventure map in 3D on the GPU.
+// h3hd: a ddraw.dll for Heroes of Might and Magic III with HD Mod (HotA, or WoG as the ERA package) that draws the adventure map in 3D on the GPU.
 // The game keeps running its own code; what it draws is recorded or read from its memory and rendered with OpenGL 4.6.
 #pragma once
 #define WIN32_LEAN_AND_MEAN

@@ -31,5 +31,5 @@ for c in ' '.join(a[i+1:]).split(';'):
     if c.startswith('sleep'): time.sleep(float(c.split()[1])); continue
     r=h3.shot(p,c.split()[1]) if c.startswith('shot ') else h3.hd(p,c[3:]) if c.startswith('hd ') else p(c)
     print(c[:60],'->',r[:1500])
-bad=[l for l in open(h3.ROOT+r'\run\h3hd.log',errors='replace') if 'failed' in l]
+bad=[l for l in open(h3.RUN+r'\h3hd.log',errors='replace') if 'failed' in l]
 if bad: sys.exit('IN THE LOG: '+''.join(bad[:4]))

@@ -3,7 +3,7 @@
 import ctypes as C,os,sys,glob,shutil,time,struct
 from ctypes import wintypes as W
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RUN=os.environ.get('H3_RUN',ROOT+r'\run'); NAME=os.environ.get('H3_NAME','a')
+RUN=os.environ.get('H3_RUN',ROOT+r'\run'); NAME=os.environ.get('H3_NAME','a'); EXE=os.environ.get('H3_EXE','h3hota HD.exe')
 class SI(C.Structure): _fields_=[('cb',W.DWORD),('r',W.LPWSTR),('desk',W.LPWSTR),('title',W.LPWSTR)]+[(n,W.DWORD) for n in 'x y xs ys xc yc fill flags'.split()]+[('show',W.WORD),('cb2',W.WORD),('r2',C.c_void_p),('i',W.HANDLE),('o',W.HANDLE),('e',W.HANDLE)]
 class PI(C.Structure): _fields_=[('p',W.HANDLE),('t',W.HANDLE),('pid',W.DWORD),('tid',W.DWORD)]
 def stop():
@@ -22,7 +22,7 @@ def start(env={}):
         else: raise SystemExit(f+' is in use')
     e=dict(os.environ,H3HD_TEST=NAME,**env); e['__COMPAT_LAYER']='RunAsInvoker'
     s=SI(cb=C.sizeof(SI),desk='winsta0\\h3hd'); p=PI()
-    if not k.CreateProcessW(RUN+r'\h3hota HD.exe',None,None,None,False,0x400|0x8|0x200,C.create_unicode_buffer('\0'.join('%s=%s'%i for i in sorted(e.items()))+'\0\0'),RUN,C.byref(s),C.byref(p)): raise SystemExit('not started: %d'%C.get_last_error())
+    if not k.CreateProcessW(RUN+'\\'+EXE,None,None,None,False,0x400|0x8|0x200,C.create_unicode_buffer('\0'.join('%s=%s'%i for i in sorted(e.items()))+'\0\0'),RUN,C.byref(s),C.byref(p)): raise SystemExit('not started: %d'%C.get_last_error())
     return p.pid
 class Pipe:
     def __init__(s,wait=30):

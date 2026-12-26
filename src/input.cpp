@@ -1,6 +1,7 @@
 // The mouse and keys: the tile under the mouse from our camera, zoom, the menu, screenshots; the full screen.
 #include "gfx.h"
 #include <timeapi.h>
+#include <ddraw.h>
 #include <algorithm>
 #include <cmath>
 
@@ -100,7 +101,9 @@ static BOOL WINAPI h_modes(LPCSTR dev, DWORD i, DEVMODEA* m) // one more behind 
 }
 static UINT WINAPI h_start(UINT ms) // the game's last call before it reads its settings and HD Mod asks whether the size will do
 {
-	for (const char* m : { "_HD3_.dll", "HD_HOTA.dll" }) if (!import_over(m, "EnumDisplaySettingsA", h_modes)) logf("full screen: %s doesn't ask", m);
+	if (GetModuleHandleA("ZDRAW.dll") && at<uint8_t>(0x601a67) == 32) // WoG's own helper tells the game of a screen with 16 bits and makes its pictures so; HD Mod's have 32 here
+		logf("WoG: past ZDRAW.dll %d %d", import_over(nullptr, "GetDeviceCaps", GetDeviceCaps), import_over(nullptr, "DirectDrawCreate", DirectDrawCreate));
+	for (const char* m : { "_HD3_.dll", GetModuleHandleA("HD_WOG.dll") ? "HD_WOG.dll" : "HD_HOTA.dll" }) if (!import_over(m, "EnumDisplaySettingsA", h_modes)) logf("full screen: %s doesn't ask", m);
 	return timeBeginPeriod(ms);
 }
 void full_screen_init()
@@ -138,6 +141,7 @@ static LRESULT CALLBACK message(HWND h, UINT m, WPARAM w, LPARAM l)
 		else menu_open(!g_menu);
 		return 0;
 	}
+	if (m == WM_KEYDOWN && w == 'F' && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_SHIFT) < 0) { if (!(l >> 30 & 1)) cfg.fog_smoke = !cfg.fog_smoke, config_save(); return 0; }
 	if (m == WM_KEYDOWN && w == VK_F11) { if (!(l >> 30 & 1)) screenshot(); return 0; }
 	if (g_menu) {
 		if (menu_message(m, w, mouse && m != WM_MOUSEWHEEL ? MAKELPARAM((short)LOWORD(l) * g_out_w / g_game_w, (short)HIWORD(l) * g_out_h / g_game_h) : l)) return 0;
@@ -166,8 +170,31 @@ static LRESULT CALLBACK message(HWND h, UINT m, WPARAM w, LPARAM l)
 	return CallWindowProcA(s_game, h, m, w, l);
 }
 
+// ERA saves power: it lets PeekMessageA sleep every other time. Meant for the game's loop, but the graphics driver's own
+// thread waits with that function too: 3 pictures a second instead of 100. So: only the game's thread
+static DWORD s_thread;
+static void *s_peek_era, *s_peek_back, *s_peek = PeekMessageW;
+static __declspec(naked) void peek()
+{
+	__asm {
+		mov eax, fs:[24h]
+		cmp eax, s_thread
+		jne other
+		push s_peek_back
+		jmp s_peek_era
+	other:
+		jmp s_peek
+	}
+}
 void input_init(bool known) // (the game's thread, with its window and the other mods' hooks there)
 {
+	s_thread = GetCurrentThreadId();
+	const uint32_t p = (uint32_t)GetProcAddress(GetModuleHandleA("user32.dll"), "PeekMessageA");
+	if (GetModuleHandleA("era.dll") && at<uint8_t>(p) == 0xe8) { // (it calls its own from there)
+		uint8_t j[5] = { 0xe9 };
+		s_peek_back = (void*)(p + 5), s_peek_era = (void*)(p + 5 + at<int32_t>(p + 1));
+		*(int32_t*)(j + 1) = (int32_t)peek - (int32_t)(p + 5), patch(p, j, 5);
+	}
 	s_game = (WNDPROC)SetWindowLongA(g_hwnd, GWL_WNDPROC, (LONG)message);
 	if (s_known) {
 		import_over(nullptr, "GetCursorPos", h_cursor), import_over("_HD3_.dll", "GetCursorPos", h_cursor), import_over("_HD3_.dll", "ClipCursor", h_clip);

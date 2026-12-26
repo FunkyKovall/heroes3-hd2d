@@ -1,6 +1,6 @@
 # With the game at a map (game.py): is the tile under the mouse the one we show there, does a hero walk where it's told?
 import sys,time,re,h3
-p=h3.Pipe(3); u=lambda a,n=1:[int(x,16) for x in p('u32 %x %d'%(a,n)).split()]
+p=h3.Pipe(3); u=lambda a,n=1:[int(x,16) for x in p('u32 %x %d'%(a&0xffffffff,n)).split()]
 s16=lambda v:(v&0xffff^0x8000)-0x8000
 def hero():
     i=u(u(0x69ccfc)[0]+4)[0]; a,b=u(u(0x699538)[0]+u(0x4317ee)[0]+i*0x492,2); return s16(a),s16(a>>16),s16(b)

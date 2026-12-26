@@ -20,7 +20,16 @@ struct Spr {
 	float ax, ay, scale;    // the point of the ground it stands on, how much larger than its picture (0: 1)
 	uint32_t line;          // an outline of this colour (ABGR); 0: none
 	float turn;             // battles: 1: it turns toward the camera, around its point; more: and stands that much higher
+	uint8_t vent;           // 1 + which of VENTS
 };
+// the volcanoes: the crater in the whole picture (y down), its radius and that of the cloud above, how high it gets, how thick;
+// the rows above cut are painted smoke, which makes room for ours
+struct Vent { char name[13]; float x, y, r0, r1, h, thick; int cut; };
+inline constexpr Vent VENTS[] = {
+	{ "avlvol50.def", 91, 99, 11, 34, 150, 1, 84 }, { "avlvol30.def", 27, 45, 4, 16, 92, .9f, 42 }, { "zwvolc1.def", 85, 34, 4.5f, 17, 96, .9f, 29 }, // (WoG's)
+	{ "avlvol10.def", 33, 38, 6, 13, 58, .45f, 0 }, { "avlvol20.def", 40, 17, 4, 11, 54, .45f, 0 }, { "avlvol40.def", 48, 17, 6, 14, 66, .45f, 0 },
+};
+constexpr int MAX_VENTS = 16; // seen at once
 constexpr int SHAPE = 32;   // a picture's depth: SHAPE x SHAPE, row 0 the lowest; front and back of the thing, px north of its lower edge; where this column of it touches the ground
 struct Shape { uint8_t d[SHAPE * SHAPE][3]; uint16_t w, h, foot; }; // w, h: the whole picture; foot: the lowest of where it touches
 inline float shape_at(const Shape& s, float u, float v, int back) // = the texture's bilinear look
