@@ -21,6 +21,9 @@ struct Spr {
 	uint32_t line;          // an outline of this colour (ABGR); 0: none
 	float turn;             // battles: 1: it turns toward the camera, around its point; more: and stands that much higher
 	uint8_t vent;           // 1 + which of VENTS
+	// Animation identity only. The renderer never dereferences the game's DEF pointer.
+	uint32_t creature_def;
+	uint16_t group, frame, frame_count;
 };
 // the volcanoes: the crater in the whole picture (y down), its radius and that of the cloud above, how high it gets, how thick;
 // the rows above cut are painted smoke, which makes room for ours

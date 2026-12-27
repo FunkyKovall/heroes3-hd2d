@@ -264,6 +264,11 @@ static void draw_def(int which, DefHead* d, int g, int f, int sx, int sy, int w,
 	if (s_on && s_stack && creature && which == 1) label_of(s_stack, ax, (float)(top + foot));
 	const bool shooter = creature && which == 1 && !s_stack;
 	add(p, left, top, d->w, mirror != 0, foot, ax, bits, uid, type, line, kind == K_STAND || kind == K_SOFT || (kind == K_THING && p && p->i.w < 140));
+	if (p && uid && d->group[g]->n > 1 && !(bits & FX_FLAT)) {
+		Spr& s = (s_on ? s_rec : s_after).back();
+		s.creature_def = (uint32_t)(uintptr_t)d;
+		s.group = (uint16_t)g, s.frame = (uint16_t)f, s.frame_count = (uint16_t)d->group[g]->n;
+	}
 	if (shooter && p) { // up on it
 		static const float TOWER[3][3] = { { 600, 108, 118 }, { 806, 330, 176 }, { 640, 566, 118 } };
 		Spr& s = (s_on ? s_rec : s_after).back();
