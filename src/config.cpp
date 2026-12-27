@@ -11,6 +11,7 @@ const Opt OPTS[] = {
 	H("Picture"),
 	I(on, "HD picture", "Off: the game's own flat picture (Ctrl+Shift+O switches)", 0, 1, nullptr),
 	I(vsync, "V-sync", nullptr, 0, 1, nullptr),
+	I(ui_text, "Clearer text", "Improves bitmap interface scaling, settings text and creature counts.", 0, 1, nullptr),
 	F(render_scale, "3D resolution", "Relative to the window", .5f, 2),
 	I(dlss, "Upscaling", "NVIDIA DLSS (RTX cards) or AMD FSR; needs their DLLs in the game folder", 0, 5, "Off\0Native\0Quality\0Balanced\0Performance\0Ultra performance\0"),
 	I(upscaler, "Upscaler", "Automatic: DLSS if it can run, else FSR", 0, 2, "Automatic\0NVIDIA DLSS\0AMD FSR\0"),
