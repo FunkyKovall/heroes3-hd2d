@@ -22,8 +22,8 @@ const char* rt_status()
 {
 	if (s_sh && !s_dead && s_sh->message[0]) s_status = s_sh->message;
 	if (s_sh && !s_dead && s_sh->status && cfg.dlss && cfg.upscaler && !rt_dlss(cfg.upscaler)) // the player's choice isn't what runs
-		return cfg.upscaler == 2 ? "AMD FSR can't run: it needs AMD's two amd_fidelityfx DLLs in the game folder"
-			: "NVIDIA DLSS can't run: it needs an RTX card and nvngx_dlss.dll in the game folder";
+		return cfg.upscaler == 2 ? "AMD FSR can't run: it needs AMD's two amd_fidelityfx DLLs next to h3rt.exe"
+			: "NVIDIA DLSS can't run: it needs an RTX card and nvngx_dlss.dll next to h3rt.exe";
 	return s_status.c_str();
 }
 int rt_dlss(int want)
@@ -93,6 +93,11 @@ static bool start()
 	InitializeProcThreadAttributeList(si.lpAttributeList, 1, 0, &attr_size);
 	UpdateProcThreadAttribute(si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &self, sizeof(self), nullptr, nullptr);
 	std::string exe = g_dir + "h3rt.exe";
+	if (HANDLE f = CreateFileA(exe.c_str(), 0, 7, nullptr, OPEN_EXISTING, 0, nullptr); f != INVALID_HANDLE_VALUE) { // (in a mod of ERA: only the game sees it here, Windows starts it where it really is)
+		char real[MAX_PATH];
+		if (const DWORD n = GetFinalPathNameByHandleA(f, real, MAX_PATH, 0); n && n < MAX_PATH && !strncmp(real, "\\\\?\\", 4) && real[5] == ':') exe = real + 4;
+		CloseHandle(f);
+	}
 	char cmd[96];
 	sprintf_s(cmd, "h3rt.exe %lu %llu", pid, (unsigned long long)(uintptr_t)self);
 	PROCESS_INFORMATION pi = {};
@@ -101,7 +106,7 @@ static bool start()
 	DeleteProcThreadAttributeList(si.lpAttributeList);
 	CloseHandle(self);
 	if (!ok) {
-		die("Not installed: h3rt.exe is missing from the game folder");
+		die("Not installed: h3rt.exe is missing");
 		return false;
 	}
 	CloseHandle(pi.hThread);

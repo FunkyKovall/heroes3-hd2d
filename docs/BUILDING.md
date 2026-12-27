@@ -4,6 +4,7 @@ Visual Studio 2022.
 - `build.bat` builds `build\ddraw.dll` (32-bit), and `build\test\ddraw.dll`: the same with the test tool in it.
 - `helper\build.bat` builds the 64-bit helper `h3rt.exe`. It needs the NVIDIA DLSS SDK in `DLSS_SDK`, the headers of the [AMD FSR SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) 2.4 in `FSR_SDK`, and uses dxc from the Windows SDK.
 - `package.bat` then builds the installer with those files in it, `dist\heroes3-hd2d-setup.exe`, and the zip for installing by hand. It never packs an NVIDIA or AMD DLL.
+- `python tools/release.py` packs and tests everything and fills the [ERA mod's repository](https://github.com/flamacore/heroes3-hd2d-era), if it lies next to this one as `Heroes3-HD-ERA`. With `publish NOTES.md` it releases both, and with `vcmi FOLDER` it merges the changes into a checkout of the VCMI version.
 
 The installer also works from scripts: `heroes3-hd2d-setup.exe --install "game folder" [--dlss] [--quiet]`, `--remove "game folder" [--quiet]`, and `--find`, which lists the games it finds.
 

@@ -41,7 +41,9 @@ try:
     ok('remove twice does nothing', run('--remove', d)[0] == 0 and all_of(d) == was)
 
     d = game('wog', of='era'); was = all_of(d); r = run('--install', d)
-    ok('Wake of Gods: installed, its own settings', r[0] == 0 and ours(d) and rd(d, SET, 'era.ini') == TEXT.replace(b'%s', b'4') and not os.path.exists(os.path.join(d, SET, 'hota.ini')), r)
+    ok('Wake of Gods: sent to the mod, nothing changed', r[0] == 1 and 'heroes3-hd2d-era' in r[1] and all_of(d) == was, r)
+    for f, s in OURS.items(): shutil.copyfile(os.path.join(ROOT, s), os.path.join(d, f)) # (as our versions up to 0.1.11 left it)
+    wr(rd(d, SET, 'era.ini'), d, SET, 'era.ini.before-hd'); wr(TEXT.replace(b'%s', b'4'), d, SET, 'era.ini')
     r = run('--remove', d); ok('... and removed', r[0] == 0 and all_of(d) == was, r, sorted(set(all_of(d)) ^ set(was)))
     d = game('both'); game('both', b'0', of='era'); was = all_of(d); r = run('--install', d)
     ok('both in one folder: both set', r[0] == 0 and rd(d, SET, 'era.ini') == rd(d, SET, 'hota.ini') == TEXT.replace(b'%s', b'4'), r)

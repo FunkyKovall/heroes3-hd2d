@@ -55,9 +55,9 @@ Press **Ctrl+O** in the game. Closing the menu writes `h3hd.ini` in the game fol
 | Picture | `vsync` | 0 | 0 or 1 | V-sync |
 | Picture | `ui_text` | 0 | 0 or 1 | Clearer text. Sharper interface, larger numbers on the stacks |
 | Picture | `render_scale` | 1 | 0.5 to 2 | 3D resolution. Relative to the window |
-| Picture | `dlss` | 1 | 0 off, 1 native, 2 quality, 3 balanced, 4 performance, 5 ultra performance | Upscaling. NVIDIA DLSS (RTX cards) or AMD FSR; needs their DLLs in the game folder |
+| Picture | `dlss` | 1 | 0 off, 1 native, 2 quality, 3 balanced, 4 performance, 5 ultra performance | Upscaling. NVIDIA DLSS (RTX cards) or AMD FSR; needs their DLLs next to h3rt.exe |
 | Picture | `upscaler` | 0 | 0 automatic, 1 nvidia dlss, 2 amd fsr | Upscaler. Automatic: DLSS if it can run, else FSR |
-| Picture | `dlss5` | 0 | 0 or 1 | DLSS 5 neural rendering. Unofficial; needs nvngx_dlssnr.dll in the game folder |
+| Picture | `dlss5` | 0 | 0 or 1 | DLSS 5 neural rendering. Unofficial; needs nvngx_dlssnr.dll next to h3rt.exe |
 | Picture | `taa` | 1 | 0 or 1 | Anti-aliasing (TAA). When upscaling is off or missing |
 | Picture | `sharpen` | 0.27 | 0 to 1 | Sharpening |
 | Picture | `smooth` | 1 | 0 or 1 | Smooth motion. Heroes and scrolling between two of the game's steps |

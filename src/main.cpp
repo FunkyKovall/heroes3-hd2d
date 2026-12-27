@@ -241,6 +241,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID)
 {
 	if (reason != DLL_PROCESS_ATTACH) return TRUE;
 	DisableThreadLibraryCalls(inst);
+	if (const HMODULE m = GetModuleHandleA("ddraw.dll"); m && m != inst && FindResourceA(m, "TOWNS", (LPCSTR)RT_RCDATA)) return TRUE; // as a mod of ERA, and any version of ours is in the game folder as well
 	char path[MAX_PATH];
 	GetModuleFileNameA(nullptr, path, MAX_PATH);
 	g_dir = path;

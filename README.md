@@ -10,7 +10,7 @@ map object is still the picture its artists painted.**
 
 <p align="center">
   <b><a href="https://github.com/flamacore/heroes3-hd2d/releases/latest/download/heroes3-hd2d-setup.exe">⬇ Download the installer</a></b><br>
-  <sub>One small file. It finds your game, and takes everything out again if you change your mind.<br>On Linux, a Mac or Android? See <a href="#heroes3d-the-version-for-vcmi">Heroes3D, the version for VCMI</a>.</sub>
+  <sub>One small file. It finds your game, and takes everything out again if you change your mind.<br><b>Wake of Gods (ERA)?</b> There it is <a href="https://github.com/flamacore/heroes3-hd2d-era">a mod for the Mod Browser</a>.<br>On Linux, a Mac or Android? See <a href="#heroes3d-the-version-for-vcmi">Heroes3D, the version for VCMI</a>.</sub>
 </p>
 
 ## ❤️ Thank you, HotA Crew
@@ -136,11 +136,12 @@ until you switch it on in VCMI's settings, and you can go back to the original p
 
 ## Installation
 
-You need one of these three:
+### Complete and Horn of the Abyss
+
+You need one of these two:
 
 - **Heroes III Complete**, with [HD Mod](https://sites.google.com/site/heroes3hd/eng/download) installed into its folder. HD Mod is free.
 - **[Horn of the Abyss](https://h3hota.com/en/download)** with HD Mod: your game folder has `h3hota HD.exe` in it.
-- **[Wake of Gods, as the ERA package](https://github.com/ERA-Projects/era-project-eng)**, with HD Mod: your game folder has `h3era HD.exe` in it.
 
 1. **Download [heroes3-hd2d-setup.exe](https://github.com/flamacore/heroes3-hd2d/releases/latest/download/heroes3-hd2d-setup.exe)** and start it.
 2. **Click Install.** It finds the game by itself, and if you have several, you choose. On an RTX card it also offers to get DLSS from NVIDIA.
@@ -156,6 +157,17 @@ game) and switches HD Mod to its 32-bit DirectDraw mode. Saves, maps and the gam
 are not touched.
 
 **Update:** run the new installer over the old version. **Remove:** run it again and click *Remove*.
+
+### Wake of Gods (ERA)
+
+For the [ERA package](https://github.com/ERA-Projects/era-project-eng) it is a mod, which the launcher keeps up to date:
+
+1. If you used our installer in this game before, run it again and click *Remove*.
+2. In the Heroes Launcher, open **ERA > Mod Browser**, install **Heroes III HD-2D** and switch it on in the *Mod Manager*. By hand: download
+   [heroes3-hd2d-era](https://github.com/flamacore/heroes3-hd2d-era) as a zip and unpack it as `Mods\Heroes3D`.
+3. Start `HD_Launcher.exe` in the game folder and choose **32-bit DirectDraw** as the graphics mode.
+
+DLSS or FSR files go into the mod's own folder, next to `h3rt.exe`.
 
 ## Requirements
 
@@ -209,7 +221,7 @@ first, then lower *3D resolution* or pick a faster DLSS mode.
 <summary><b>AMD FSR</b></summary>
 
 Put `amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll` from the
-[AMD FSR SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) (`Kits/FidelityFX/signedbin`, version 2.4) in the game folder. They aren't
+[AMD FSR SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) (`Kits/FidelityFX/signedbin`, version 2.4) next to `h3rt.exe`: in the game folder, or for ERA in the mod's folder. They aren't
 included. *Upscaler* under *Picture* chooses between DLSS and FSR.
 
 </details>
@@ -217,7 +229,7 @@ included. *Upscaler* under *Picture* chooses between DLSS and FSR.
 <details>
 <summary><b>DLSS 5 (unofficial)</b></summary>
 
-If you have NVIDIA's `nvngx_dlssnr.dll` from the DLSS 5 tool you use, put it in the game folder and switch *DLSS 5 neural rendering* on under
+If you have NVIDIA's `nvngx_dlssnr.dll` from the DLSS 5 tool you use, put it next to `h3rt.exe` and switch *DLSS 5 neural rendering* on under
 *Picture*. It isn't included here and the installer doesn't fetch it.
 
 </details>
@@ -246,9 +258,9 @@ The pictures keep the size of the originals, so it is other artwork and not a hi
   original pixels.
 - **Towns have a fixed view.** They are paintings with depth, so the camera moves in them only a little.
 - **HD Mod is a must.** Started without it, the game keeps its own picture.
-- **Wake of Gods needs ERA.** The old stand-alone version (3.58) is untested, and the installer doesn't look for it. There are
+- **Wake of Gods needs ERA.** The old stand-alone version (3.58) is untested. There are
   many mods for ERA, and only a few of them were tried. ERA 3.0 isn't out yet, so it is untested too.
-- **If you pick another graphics mode in HD Mod's launcher,** this renderer stays off. Run the installer again to bring it back.
+- **If you pick another graphics mode in HD Mod's launcher,** this renderer stays off. Choose *32-bit DirectDraw* again, or run the installer again.
 
 ## 🚩 Bug and crash reports
 

@@ -15,6 +15,7 @@ tools/*
 !tools/play.py
 !tools/fight.py
 !tools/setup_test.py
+!tools/release.py
 !tools/towns.py
 !tools/lamps.py
 !tools/tsheet.py

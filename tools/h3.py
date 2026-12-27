@@ -3,7 +3,7 @@
 import ctypes as C,os,sys,glob,shutil,time,struct
 from ctypes import wintypes as W
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RUN=os.environ.get('H3_RUN',ROOT+r'\run'); NAME=os.environ.get('H3_NAME','a'); EXE=os.environ.get('H3_EXE','h3hota HD.exe')
+RUN=os.environ.get('H3_RUN',ROOT+r'\run'); NAME=os.environ.get('H3_NAME','a'); EXE=os.environ.get('H3_EXE','h3hota HD.exe'); MOD=os.environ.get('H3_MOD') # (ERA: its mod folder to run from, as a plugin)
 class SI(C.Structure): _fields_=[('cb',W.DWORD),('r',W.LPWSTR),('desk',W.LPWSTR),('title',W.LPWSTR)]+[(n,W.DWORD) for n in 'x y xs ys xc yc fill flags'.split()]+[('show',W.WORD),('cb2',W.WORD),('r2',C.c_void_p),('i',W.HANDLE),('o',W.HANDLE),('e',W.HANDLE)]
 class PI(C.Structure): _fields_=[('p',W.HANDLE),('t',W.HANDLE),('pid',W.DWORD),('tid',W.DWORD)]
 def stop():
@@ -17,7 +17,7 @@ def start(env={}):
     for f in (os.environ.get('H3_DLL',r'build\test\ddraw.dll'),r'helper\bin\h3rt.exe',r'helper\bin\h3rt_nvngx.dll_forwarder.dll'): # (the last game and its helper may still be closing)
         for t in range(50):
             if not os.path.exists(ROOT+'\\'+f): break
-            try: shutil.copy(ROOT+'\\'+f,RUN); break
+            try: shutil.copy(ROOT+'\\'+f,(MOD+r'\EraPlugins\heroes3-hd2d.dll' if f.endswith('ddraw.dll') else MOD) if MOD else RUN); break
             except PermissionError: time.sleep(.1)
         else: raise SystemExit(f+' is in use')
     e=dict(os.environ,H3HD_TEST=NAME,**env); e['__COMPAT_LAYER']='RunAsInvoker'

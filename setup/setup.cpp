@@ -29,6 +29,7 @@ static const wchar_t* OURS[] = { L"ddraw.dll", L"h3rt.exe", L"h3rt_nvngx.dll_for
 static const wchar_t* DLSS = L"nvngx_dlss.dll"; // this very file is what was tested
 static const wchar_t* DLSS_URL = L"https://raw.githubusercontent.com/NVIDIA/DLSS/v310.9.1/lib/Windows_x86_64/rel/nvngx_dlss.dll";
 static const char* DLSS_SHA = "3975567b8943c53acce397f2b72380092f84f162d00b0d2c7d08a1025c563983";
+static const wchar_t* ERA_MOD = L"https://github.com/flamacore/heroes3-hd2d-era";
 static bool s_quiet;
 
 static void tell(const S& t) // for scripts: there is no console, but maybe a pipe
@@ -362,6 +363,16 @@ static int work(const S& d, bool in, bool dlss, const S& url, bool raised) // 0:
 			: there(d + COMPLETE->plain) ? L"The game is there, but it needs HD Mod as well. That is free: <a href=\"https://sites.google.com/site/heroes3hd/eng/download\">HD Mod's download page</a>.\n\nInstall it into this folder, then run this again."
 			: L"It needs Heroes III Complete with <a href=\"https://sites.google.com/site/heroes3hd/eng/download\">HD Mod</a>, which is free: the folder with \"HD_Launcher.exe\" in it. <a href=\"https://h3hota.com/en/download\">Horn of the Abyss</a> and Wake of Gods (the ERA package) work too.", TD_WARNING_ICON);
 		return 1;
+	}
+	if (in && game == &GAMES[1]) { // Wake of Gods: a mod of ERA by now, with updates of its own
+		Ask a;
+		a.title = L"For Wake of Gods it is a mod now", a.text = L"Get \"Heroes III HD-2D\" in the Heroes Launcher: ERA, then Mod Browser. It updates itself there.\n\nWithout the launcher: <a href=\"" + S(ERA_MOD) + L"\">" + ERA_MOD + L"</a>";
+		if (s_quiet) { say(a.title, a.text, nullptr); return 1; }
+		a.links = { { 100, L"Show me the mod" } };
+		if (is_in(d)) a.links.insert(a.links.begin(), { 101, L"Remove the version in the game folder first\nThe game would keep using it instead of the mod." });
+		const int k = a.show();
+		if (k == 100) ShellExecuteW(nullptr, L"open", ERA_MOD, nullptr, nullptr, SW_SHOWNORMAL);
+		return k == 101 ? work(d, false, false, url, raised) : 1;
 	}
 	while (running(d)) {
 		if (s_quiet) { say(L"The game is running.", L"", nullptr); return 1; }

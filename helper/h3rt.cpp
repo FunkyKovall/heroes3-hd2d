@@ -442,10 +442,10 @@ static bool nr_load()
 		return false;
 	next_look = GetTickCount64() + 2000; // the player may copy the DLL in while the game runs
 	wchar_t model[MAX_PATH];
-	if (!ngxCaps || !GetFullPathNameW(L"nvngx_dlssnr.dll", MAX_PATH, model, nullptr) || GetFileAttributesW(model) == INVALID_FILE_ATTRIBUTES) {
+	if (!ngxCaps || !SearchPathW(nullptr, L"nvngx_dlssnr.dll", nullptr, MAX_PATH, model, nullptr)) {
 		static bool said;
 		if (!said)
-			note(ngxCaps ? "DLSS 5 off: put nvngx_dlssnr.dll in the game folder" : "DLSS 5 off: NGX is unavailable"), said = true;
+			note(ngxCaps ? "DLSS 5 off: put nvngx_dlssnr.dll next to h3rt.exe" : "DLSS 5 off: NGX is unavailable"), said = true;
 		return false;
 	}
 	nr.tried = true;
@@ -986,7 +986,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 	fsr_init();
 	rt_init();
 	status(H3RT_OK_DEVICE | (dlssAvail ? H3RT_OK_DLSS : 0) | (fsrAvail ? H3RT_OK_FSR : 0) | (rtAvail ? H3RT_OK_RT : 0),
-		dlssAvail ? "DLSS ready" : fsrAvail ? fsrSaid : "No upscaler: put nvngx_dlss.dll (NVIDIA) or AMD's two amd_fidelityfx DLLs in the game folder");
+		dlssAvail ? "DLSS ready" : fsrAvail ? fsrSaid : "No upscaler: put nvngx_dlss.dll (NVIDIA) or AMD's two amd_fidelityfx DLLs next to h3rt.exe");
 
 	uint32_t last = sh->submitted;
 	HANDLE waits[2] = { go, game };
