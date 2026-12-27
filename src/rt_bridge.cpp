@@ -36,8 +36,16 @@ int rt_offer()
 }
 void rt_get(int which)
 {
+	if (which == 3) AllowSetForegroundWindow(GetProcessId(s_proc)); // (its file window comes to the front)
 	s_asked = which, s_sh->get = which;
 	SetEvent(s_go);
+}
+bool rt_no_dlss5() { return s_sh && !s_dead && (s_sh->status & H3RT_NO_DLSS5) && !s_sh->get; }
+bool rt_dlss5_came()
+{
+	if (s_asked != 3 || !s_sh || s_dead || s_sh->get) return false;
+	s_asked = 0;
+	return !(s_sh->status & H3RT_NO_DLSS5);
 }
 int rt_dlss(int want)
 {

@@ -118,6 +118,12 @@ static void labels(const World& f, int w, int h)
 void menu_frame(int w, int h, float fps, const World* fight) // (the renderer's thread) into the bound framebuffer
 {
 	const int oldMode = cfg.window_mode;
+	if (rt_dlss5_came()) { // the player said yes to it: on, with what it needs
+		cfg.dlss5 = 1;
+		if (!cfg.dlss) cfg.dlss = 1;
+		if (cfg.upscaler == 2) cfg.upscaler = 0;
+		if (!g_menu) config_save();
+	}
 	if (!g_menu && !(fight && !fight->battle->labels.empty())) return;
 	std::lock_guard<std::mutex> k(s_mx);
 	const float scale = std::clamp(h / 1080.f, 1.f, 4.f);
@@ -153,6 +159,12 @@ void menu_frame(int w, int h, float fps, const World* fight) // (the renderer's 
 			ImGui::SameLine();
 			ImGui::TextDisabled(which == 1 ? "Sharper and faster. Once, from NVIDIA's GitHub page, under NVIDIA's licence" : "Faster. Once, from AMD's GitHub page, under AMD's licence");
 		}
+		auto add_dlss5 = [] {
+			if (!rt_no_dlss5()) return;
+			if (ImGui::Button("Add DLSS 5 file...")) rt_get(3);
+			ImGui::SameLine();
+			ImGui::TextDisabled("Your own nvngx_dlssnr.dll: NVIDIA offers no download");
+		};
 		ImGui::PushItemWidth(320 * s_ui);
 		if (ImGui::BeginTabBar("tabs")) {
 			bool tab = false;
@@ -161,6 +173,7 @@ void menu_frame(int w, int h, float fps, const World* fight) // (the renderer's 
 				if (!o.key) {
 					if (tab) ImGui::EndTabItem();
 					tab = ImGui::BeginTabItem(o.label);
+					if (tab && !strcmp(o.label, "DLSS 5")) add_dlss5();
 					continue;
 				}
 				if (!tab) continue;
@@ -173,6 +186,7 @@ void menu_frame(int w, int h, float fps, const World* fight) // (the renderer's 
 				else ImGui::SliderFloat(o.label, &(cfg.*o.f), o.lo, o.hi, o.hi >= 20 ? "%.0f" : "%.2f", ImGuiSliderFlags_AlwaysClamp);
 				if (o.help && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s", o.help);
 				ImGui::PopID();
+				if (o.i == &Config::dlss5) add_dlss5();
 			}
 			if (tab) ImGui::EndTabItem();
 			ImGui::EndTabBar();

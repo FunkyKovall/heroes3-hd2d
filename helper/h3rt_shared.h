@@ -53,6 +53,7 @@ enum { // status bits from the helper
 	H3RT_OK_DLSS5 = 4,  // DLSS 5 model loaded (nvngx_dlssnr.dll, unofficial)
 	H3RT_OK_RT = 8,     // DXR inline ray queries available
 	H3RT_OK_FSR = 16,   // AMD FSR available (amd_fidelityfx_loader_dx12.dll, amd_fidelityfx_upscaler_dx12.dll)
+	H3RT_NO_DLSS5 = 32, // DLSS would run, but DLSS 5's file is missing or doesn't work: the menu's button can add one
 	H3RT_DEAD = 0x80000000u,
 };
 
@@ -117,7 +118,7 @@ typedef struct {
 	uint64_t image_bytes[H3RT_IMAGES];     // allocation sizes, for the OpenGL import
 	uint64_t handle[H3RT_IMAGES + 1];      // the images, then the fence: NT handles in the game process (it closes them)
 
-	volatile uint32_t get;    // game -> helper: get DLSS (1) or FSR (2) from its maker; the helper sets it back to 0
+	volatile uint32_t get;    // game -> helper: get DLSS (1) or FSR (2) from its maker, or ask the player for DLSS 5's file (3); the helper sets it back to 0
 	volatile uint32_t status; // H3RT_OK_* bits
 	char message[256];        // one line for the menu
 

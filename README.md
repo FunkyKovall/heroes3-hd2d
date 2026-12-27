@@ -235,8 +235,14 @@ To do it by hand, put these into the game folder, or for ERA into `Runtime\Heroe
 <details>
 <summary><b>DLSS 5 (unofficial)</b></summary>
 
-If you have NVIDIA's `nvngx_dlssnr.dll` from the DLSS 5 tool you use, put it into the game folder (ERA: into `Runtime\Heroes3D` there) and switch *DLSS 5 neural rendering* on under
-*Picture*. It isn't included here, and neither the installer nor the button gets it.
+NVIDIA offers no download of its DLSS 5 file, `nvngx_dlssnr.dll`, so it isn't included here and the mod can't get it for you. If you have a copy, press **Ctrl+O**
+during a game and click **Add DLSS 5 file...** under *Picture*. Pick the file, read the short notice and say yes: the mod copies it to the right place and switches
+DLSS 5 on. The button is there when DLSS itself works and the DLSS 5 file is missing or doesn't run.
+
+The notice also says whether NVIDIA's signature on your copy is intact. Copies made for cards older than the RTX 50 series are changed files, so theirs isn't: only
+use one if you trust the place you got it from. Everything about this is at your own risk, and NVIDIA can't help with it.
+
+To do it by hand, put the file into the game folder (ERA: into `Runtime\Heroes3D` there) and switch *DLSS 5 neural rendering* on under *Picture*.
 
 </details>
 

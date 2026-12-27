@@ -29,7 +29,7 @@
 #include "ffx_upscale.h" // AMD FSR SDK (headers only: its DLLs are loaded when they are there)
 #include "dx12/ffx_api_dx12.h"
 #include "h3rt_shared.h"
-#include "fetch.h"
+#include "pick.h"
 #include "rt_trace.h" // rt.hlsl compiled by build.bat (dxc)
 #pragma comment(lib, "d3d12.lib")
 #pragma comment(lib, "dxgi.lib")
@@ -386,7 +386,7 @@ typedef int (*PFN_FwdCreate)(void*, int, void*, void**);
 typedef int (*PFN_FwdEval)(void*, void*, void*);
 typedef int (*PFN_FwdRelease)(void*);
 static struct {
-	bool tried, ok;
+	bool tried, ok, failed, added; // failed: the model won't start on this card; added: a new file, not tried yet
 	PFN_FwdCreate create;
 	PFN_FwdEval eval;
 	PFN_FwdRelease release;
@@ -461,13 +461,13 @@ static bool nr_load()
 		return false;
 	next_look = GetTickCount64() + 2000; // the player may copy the DLL in while the game runs
 	wchar_t model[MAX_PATH];
-	if (!ngxCaps || !SearchPathW(nullptr, L"nvngx_dlssnr.dll", nullptr, MAX_PATH, model, nullptr)) {
+	if (!ngxCaps || !SearchPathW(nullptr, DLSS5_FILE, nullptr, MAX_PATH, model, nullptr)) {
 		static bool said;
 		if (!said)
-			note(ngxCaps ? "DLSS 5 off: nvngx_dlssnr.dll is missing (see the readme)" : "DLSS 5 off: NGX is unavailable"), said = true;
+			note(ngxCaps ? "DLSS 5 off: its file is missing. The button under Picture adds it" : "DLSS 5 off: NGX is unavailable"), said = true;
 		return false;
 	}
-	nr.tried = true;
+	nr.tried = true, nr.added = false;
 	HMODULE fwd = LoadLibraryW(L"h3rt_nvngx.dll_forwarder.dll");
 	PFN_FwdLoad load = fwd ? (PFN_FwdLoad)GetProcAddress(fwd, "fwd_load") : nullptr;
 	PFN_FwdInit init = fwd ? (PFN_FwdInit)GetProcAddress(fwd, "fwd_init") : nullptr;
@@ -538,7 +538,8 @@ static bool nr_ready(const H3rtFrame& f)
 	if (r != 1 || !nr.feature) {
 		nr.feature = nullptr;
 		fails++;
-		note("DLSS 5: create failed (%08x)%s", (unsigned)r, fails >= 3 ? ", giving up for this session" : "");
+		nr.failed = fails >= 3;
+		note("DLSS 5: create failed (%08x)%s", (unsigned)r, nr.failed ? ", giving up for this session" : "");
 	} else {
 		memcpy(nr.built, want, sizeof want);
 		nr.fresh = true;
@@ -970,6 +971,7 @@ static DWORD WINAPI get_files(LPVOID which)
 	const char* from = getenv("H3RT_GET"); // tests: a server of their own
 	if (web_dir != game_dir) CreateDirectoryW((game_dir + L"\\Runtime").c_str(), nullptr), CreateDirectoryW(web_dir.c_str(), nullptr);
 	get_error.clear();
+	if (which == (LPVOID)3) return pick_dlss5(web_dir, get_error);
 	for (const WebFile& f : amd ? std::vector<WebFile>(FSR, FSR + 2) : std::vector<WebFile>{ DLSS }) {
 		const std::wstring to = web_dir + L"\\" + f.name;
 		std::string x;
@@ -983,9 +985,14 @@ static DWORD WINAPI get_files(LPVOID which)
 	return 0;
 }
 
+static uint32_t nr_missing()
+{
+	wchar_t p[MAX_PATH];
+	return dlssAvail && !nr.added && (nr.tried ? !nr.ok || nr.failed : !SearchPathW(nullptr, DLSS5_FILE, nullptr, MAX_PATH, p, nullptr)) ? H3RT_NO_DLSS5 : 0;
+}
 static void say_ready() // what works, for the game
 {
-	status(H3RT_OK_DEVICE | (dlssAvail ? H3RT_OK_DLSS : 0) | (fsrAvail ? H3RT_OK_FSR : 0) | (rtAvail ? H3RT_OK_RT : 0),
+	status(H3RT_OK_DEVICE | (dlssAvail ? H3RT_OK_DLSS : 0) | (fsrAvail ? H3RT_OK_FSR : 0) | (rtAvail ? H3RT_OK_RT : 0) | nr_missing(),
 		dlssAvail ? "DLSS ready" : fsrAvail ? fsrSaid : rtAvail ? "Ray tracing ready. No DLSS or FSR yet" : "No ray tracing on this card, and no DLSS or FSR yet");
 }
 
@@ -995,17 +1002,24 @@ static void get_step() // once per round of the main loop
 	const uint32_t which = sh->get;
 	if (!which) return;
 	const char* name = which == 2 ? "AMD FSR" : "NVIDIA DLSS";
+	DWORD got = 0;
 	if (!t) {
 		s_part = -1;
 		t = CreateThread(nullptr, 0, get_files, (LPVOID)(uintptr_t)which, 0, nullptr);
-		note("Getting %s ...", name);
+		if (which == 3) note("Pick your copy of nvngx_dlssnr.dll in the window that just opened");
+		else note("Getting %s ...", name);
 	}
 	if (t && WaitForSingleObject(t, 0) == WAIT_TIMEOUT) {
 		if (s_part >= 0) sprintf_s(sh->message, "Getting %s: %ld %%", name, s_part);
 		return;
 	}
-	if (t) CloseHandle(t), t = nullptr;
+	if (t) GetExitCodeThread(t, &got), CloseHandle(t), t = nullptr;
 	if (!get_error.empty()) note("%s", get_error.c_str());
+	else if (which == 3) {
+		say_ready();
+		if (got) nr.added = true, nr_said.clear(), logf("DLSS 5: the player added its file\n"), note(nr.tried ? "The new DLSS 5 file is here. It runs from the next start of the game" : "DLSS 5's file is here");
+		sh->status = (sh->status & ~H3RT_NO_DLSS5) | nr_missing();
+	}
 	else if (which == 1 && nr.ok) note("NVIDIA DLSS is here. It runs from the next start of the game"); // (DLSS 5 holds on to NGX)
 	else {
 		if (which == 2) fsr_init();
@@ -1052,6 +1066,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 	HANDLE ack = OpenEventW(EVENT_MODIFY_STATE, FALSE, name);
 
 	find_dirs();
+	DeleteFileW((web_dir + L"\\" DLSS5_FILE L".old").c_str()); // (one that was in use when a new one came)
 	init_device();
 	if (getenv("H3RT_SYNCLOG")) // diagnostics: the shared fence and the request counters, every 100 ms
 		CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
@@ -1087,7 +1102,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 			SetEvent(ack);
 		}
 		if (nr.tried)
-			sh->status = (sh->status & ~H3RT_OK_DLSS5) | (nr.ok ? H3RT_OK_DLSS5 : 0);
+			sh->status = (sh->status & ~(H3RT_OK_DLSS5 | H3RT_NO_DLSS5)) | (nr.ok ? H3RT_OK_DLSS5 : 0) | nr_missing();
 	}
 	logf("exit\n");
 	TerminateProcess(GetCurrentProcess(), 0); // ponytail: nothing to save; skips slow NGX / driver teardown
