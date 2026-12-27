@@ -4,6 +4,7 @@
 // shafts, depth of field, and TAA or DLSS; ray tracing by the helper (rt_bridge.cpp).
 #include "gfx.h"
 #include "scene_shaders.h"
+#include "creature_motion.h"
 #include "passes.h"
 #include "rt.h"
 #include <algorithm>
@@ -146,7 +147,7 @@ void hd_init()
 	p_ground = gl_program("ground", { { GL_VERTEX_SHADER, sc + GROUND_VS }, { GL_FRAGMENT_SHADER, sc + "layout(binding = 1) uniform sampler2D u_comp;\n#define ART(p) texelFetch(u_comp, clamp(p, ivec2(0), textureSize(u_comp, 0) - 1), 0)\n" + ENLARGE + GROUND_LIB + GBUF + GROUND_FS } });
 	p_gshadow = gl_program("ground shadow", { { GL_VERTEX_SHADER, sh + GROUND_VS }, { GL_FRAGMENT_SHADER, "#version 460 core\nvoid main() {}\n" } });
 	p_sea = gl_program("sea", { { GL_VERTEX_SHADER, sc + SEA_VS }, { GL_FRAGMENT_SHADER, sc + GROUND_LIB + FFT_WAVES_GLSL + GBUF + SEA_FS } });
-	const std::string card = std::string("layout(binding = 8) uniform sampler2DArray u_atlas;\nflat in vec4 v_c;\n#define ART(p) texelFetch(u_atlas, ivec3(p, int(v_c.z + 0.5)), 0)\n") + ENLARGE + CARD_FS;
+	const std::string card = std::string(CARD_ART) + ENLARGE + CARD_FS;
 	p_card = gl_program("sprites", { { GL_VERTEX_SHADER, sc + CARD_VS }, { GL_FRAGMENT_SHADER, sc + GBUF + card } });
 	p_cshadow = gl_program("sprite shadows", { { GL_VERTEX_SHADER, sc + CARD_VS }, { GL_FRAGMENT_SHADER, sh + card } });
 	p_ao = program("ao", AO_FS), p_blur = program("blur", BLUR_FS), p_light = program("light", LIGHT_FS), p_shaft = program("shafts", SHAFT_FS);
@@ -200,7 +201,6 @@ static void add_pic(const SprUpload& up) // (has a border of 1)
 			box(x, y, H3RT_THUMB_W, H3RT_THUMB_H, c), p.thumb[y * H3RT_THUMB_W + x] = (uint32_t)c[0] | (uint32_t)c[1] << 8 | (uint32_t)c[2] << 16 | (uint32_t)(c[3] * 255) << 24;
 	s_pics[pic_key(up.u + 1, up.v + 1, up.layer)] = p;
 }
-struct Inst { float a[4], b[4], c[4], d[4], e[4], f[4]; }; // = CARD_VS
 static V3 from_view(V3 v) { return s_eye.e + unturn({ v.x, -v.y * s_eye.s - v.z * s_eye.c, v.y * s_eye.c - v.z * s_eye.s }); }
 static V3 card_point(const Land& l, const Inst& s, float x, float up, int back) // view space; = CARD_VS; x, up: in the whole picture
 {
@@ -377,6 +377,7 @@ void hd_upload(const World& f)
 	std::vector<std::pair<int, Shape>> sh;
 	bool reset;
 	scene_uploads(up, sh, reset);
+	if (reset || f.town) creature::reset();
 	if (reset) s_pics.clear();
 	for (auto& u : up) add_pic(u), glTextureSubImage3D(t_atlas, 0, u.u, u.v, u.layer, u.w, u.h, 1, GL_RGBA, GL_UNSIGNED_BYTE, u.px.data()); // (alpha is 0 or 1: premultiplied as they are)
 	for (auto& s : sh) s_shapes[s.first] = s.second, glTextureSubImage3D(t_shape, 0, 0, 0, s.first, SHAPE, SHAPE, 1, GL_RGB, GL_UNSIGNED_BYTE, s.second.d);
@@ -647,13 +648,19 @@ GLuint hd_render(const World& a, const World& b, float t, int ow, int oh, double
 	std::sort(s_lights.begin(), s_lights.end(), [](const Light& x, const Light& y) { return (x.c.x + x.c.y + x.c.z) * x.r / std::max(x.p.z, 1.f) > (y.c.x + y.c.y + y.c.z) * y.r / std::max(y.p.z, 1.f); });
 	if (s_lights.size() > 48) s_lights.resize(48);
 	if (in.size() * sizeof(Inst) > s_inst_size) glNamedBufferData(s_inst, s_inst_size = in.size() * sizeof(Inst) * 3 / 2, nullptr, GL_STREAM_DRAW);
+	if (!town) creature::begin(b.map->id, fight ? h.creature_interp : 0, dt);
 	if (fight) { // the farthest first
 		static std::vector<Inst> o;
 		static std::vector<std::pair<float, int>> k;
 		o = in, k.clear();
 		for (int i = nd; i < nd + nc; i++) k.push_back({ -(in[i].e[0] - s_eye.e.x) * s_eye.ys + (in[i].e[1] - s_eye.e.y) * s_eye.yc, i });
 		std::sort(k.begin(), k.end());
-		for (size_t i = 0; i < k.size(); i++) o[nd + i] = in[k[i].second];
+		for (size_t i = 0; i < k.size(); i++) {
+			const int j = k[i].second;
+			o[nd + i] = in[j];
+			// Only the raster copy changes. Game picking and the ray tracer use the original pose.
+			creature::pose(b.spr[j], o[nd + i], b.t, now, t_atlas);
+		}
 		if (!o.empty()) glNamedBufferSubData(s_inst, 0, o.size() * sizeof(Inst), o.data());
 	} else if (!in.empty()) glNamedBufferSubData(s_inst, 0, in.size() * sizeof(Inst), in.data());
 	glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, s_inst);
@@ -712,6 +719,7 @@ GLuint hd_render(const World& a, const World& b, float t, int ow, int oh, double
 		glUniform4f(L(p_gshadow, "u_grid"), gx0, gy0, step, 0);
 		glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 2 * (gcx + 1), gcy);
 		scene_uniforms(p_cshadow, size, size, 0, 0, time);
+		creature::bind();
 		glUniformMatrix4fv(L(p_cshadow, "u_lmat"), 1, GL_FALSE, s_lworld);
 		glUniform1i(L(p_cshadow, "u_base"), nd);
 		glBindTextureUnit(8, t_atlas), glBindTextureUnit(9, t_shape);
@@ -828,6 +836,7 @@ GLuint hd_render(const World& a, const World& b, float t, int ow, int oh, double
 	}
 	prof("sea");
 	scene_uniforms(p_card, sw, sh, jx, jy, time);
+	creature::bind();
 	glUniform1f(L(p_card, "u_nearer"), fight ? 10.f : 0.f);
 	glUniform4f(L(p_card, "u_cardp"), night, h.relief, h.contact, h.lights > 0 ? 1.f : 0.f);
 	glBindTextureUnit(8, t_atlas), glBindTextureUnit(9, t_shape);

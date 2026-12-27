@@ -559,6 +559,20 @@ void main()
 	if (s.d.w > 0.5) v_motion = vec2(8.0); // another picture than before: nothing of it to keep
 }
 )";
+// Negative layers select a temporary creature pose, shared by all raster passes.
+static const char* CARD_ART = R"(
+layout(binding = 8) uniform sampler2DArray u_atlas;
+layout(binding = 11) uniform sampler2DArray u_pose;
+flat in vec4 v_c;
+vec4 ART(ivec2 p) {
+	if (v_c.z < 0.0) return texelFetch(u_pose, ivec3(p, int(-v_c.z - 1.0)), 0);
+	return texelFetch(u_atlas, ivec3(p, int(v_c.z + 0.5)), 0);
+}
+vec4 atlas(vec2 t) {
+	if (v_c.z < 0.0) return textureLod(u_pose, vec3(t / vec2(textureSize(u_pose, 0).xy), -v_c.z - 1.0), 0.0);
+	return textureLod(u_atlas, vec3(t / 4096.0, v_c.z), 0.0);
+}
+)";
 static const char* CARD_FS = R"(
 noperspective in vec2 v_uv;
 flat in vec4 v_rect;
@@ -574,7 +588,6 @@ layout(binding = 9) uniform sampler2DArray u_shape;
 uniform int u_mode;
 uniform float u_nearer;
 uniform vec4 u_cardp; // night, relief, contact strength, glow
-vec4 atlas(vec2 t) { return textureLod(u_atlas, vec3(t / 4096.0, v_c.z), 0.0); } // premultiplied
 float solid(vec2 t) { return any(lessThan(t, v_rect.xy)) || any(greaterThan(t, v_rect.xy + v_rect.zw)) ? 0.0 : atlas(t).a; }
 float over(vec2 p) { return p.y - texture(u_shape, vec3(p / v_whole.xy, v_whole.z)).b * 255.0; } // px above where that column of it touches the ground
 #ifdef SHADOW

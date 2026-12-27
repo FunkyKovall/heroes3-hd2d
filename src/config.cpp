@@ -27,6 +27,7 @@ const Opt OPTS[] = {
 	F(tall, "Height of things", "1: as the artists drew them", .6f, 1.4f),
 	H("Battles"),
 	I(battle, "Battles in 3D", "Off: the game's own picture", 0, 1, nullptr),
+	I(creature_interp, "Creature animation", "Adds poses between creature frames without changing combat speed. Adaptive follows the render frame rate.", 0, 3, "Off\0" "2x\0" "4x\0Adaptive\0"),
 	F(battle_pitch, "Camera angle", "Middle mouse button turns the view, twice puts it back; the wheel zooms", 15, 75),
 	F(battle_fov, "Field of view", nullptr, 15, 70),
 	F(battle_zoom, "Zoom", nullptr, .6f, 3),
