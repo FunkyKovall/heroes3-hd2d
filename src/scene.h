@@ -100,6 +100,11 @@ void make_land(MapData& m, int level);
 float land_height(const Land& l, float x, float y);
 bool land_check(); // (tests)
 
+struct Tag { float x, y, ax, ay; int pic; }; // the middle of a mod's label in the game's own picture, the foot of what it names (map px)
+struct TagPic { int y, w, h; };
+struct Tags { std::vector<Tag> at; std::vector<TagPic> pic; int h = 0; std::vector<uint32_t> px; }; // the labels' pictures, one below the other, TAGS_W wide (XRGB)
+constexpr int TAGS_W = 512;
+
 struct World {              // one drawing of the map
 	uint32_t no = 0;
 	double t = 0;           // seconds
@@ -116,6 +121,7 @@ struct World {              // one drawing of the map
 	std::shared_ptr<const Town> town;     // or a town
 	bool hero = false;      // one is selected:
 	float hx = 0, hy = 0;
+	std::shared_ptr<const Tags> tags; // null: none
 };
 constexpr uint32_t KEY = 0xff00ff; // in the game's picture: the map goes here (a dialog's shadow over it: darker)
 constexpr int ATLAS = 4096, ATLAS_LAYERS = 3, MAX_SHAPES = 2048;
@@ -130,6 +136,7 @@ extern int g_atlas_gen;                    // counts the times the atlas started
 uint32_t scene_no();
 double now();
 void scene_publish(std::shared_ptr<World> w);
+bool tag_blit(const char* pic, int sx, int sy, int w, int h, const void* to, int x, int y);
 bool record_init();                        // (the game's thread) hooks, once the other mods have theirs; false: not the game I know
 void record_picture(const uint32_t* px, int w, int h, int pitch); // the game shows a picture
 std::shared_ptr<World> scene_latest();     // (any thread)
@@ -196,4 +203,4 @@ bool window_message(UINT m, WPARAM w, LPARAM l); // ours
 extern bool g_menu;
 void menu_open(bool on);
 bool menu_message(UINT m, WPARAM w, LPARAM l);
-void menu_frame(int w, int h, float fps, const World* fight); // fight: with the numbers of its creatures
+void menu_frame(int w, int h, float fps, const World* on, float k); // on: with the numbers of its creatures, or its labels; k: window pixels per pixel of the game's picture

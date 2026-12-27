@@ -125,6 +125,7 @@ static std::string callers(const uint32_t* sp) // what looks like a return addre
 		}
 	return s;
 }
+static bool s_away; // switched to another program
 static std::string command(char* line)
 {
 	char op[32] = "", a[512] = "", b[512] = "", c[512] = "", out[512];
@@ -143,6 +144,21 @@ static std::string command(char* line)
 		held = 0, post(r ? WM_RBUTTONUP : WM_LBUTTONUP, 0);
 		return "ok";
 	}
+	if (o == "tab") { // Alt+Tab to another program and, with 0, back; b: minimized, as an exclusive full screen is
+		const bool go = atoi(a) != 0, mini = atoi(b) != 0;
+		if (go) PostMessageA(g_hwnd, WM_SYSKEYDOWN, VK_MENU, 0x20380001), Sleep(40);
+		s_away = go, s_down[VK_MENU] = false;
+		if (mini) ShowWindowAsync(g_hwnd, go ? SW_SHOWMINNOACTIVE : SW_RESTORE), Sleep(100);
+		PostMessageA(g_hwnd, WM_ACTIVATE, go ? WA_INACTIVE : WA_ACTIVE, 0), PostMessageA(g_hwnd, WM_ACTIVATEAPP, !go, 0), PostMessageA(g_hwnd, go ? WM_KILLFOCUS : WM_SETFOCUS, 0, 0);
+		return "ok";
+	}
+	if (o == "mdrag") { // from the mouse's place by a, b with the middle button
+		s_down[VK_MBUTTON] = true, post(WM_MBUTTONDOWN, MK_MBUTTON), Sleep(80);
+		for (int i = 1, x = s_mouse.x, y = s_mouse.y; i <= 10; i++, Sleep(30)) s_mouse = { x + atoi(a) * i / 10, y + atoi(b) * i / 10 }, post(WM_MOUSEMOVE, MK_MBUTTON);
+		s_down[VK_MBUTTON] = false, post(WM_MBUTTONUP, 0);
+		return "ok";
+	}
+	if (o == "hold") { s_down[strtol(a, 0, 0) & 255] = atoi(b) != 0; return "ok"; }
 	if (o == "key") {
 		const int v = strtol(a, 0, 0), vk = v & 255; // + 0x100: with Ctrl, 0x200: with Shift
 		s_down[VK_CONTROL] = v >> 8 & 1, s_down[VK_SHIFT] = v >> 9 & 1;
@@ -306,6 +322,13 @@ static std::string command(char* line)
 		strcpy_s(s_battle, line + 7);
 		return "ok";
 	}
+	if (o == "late") { // the screen is shown once more when a battle's pictures are gone, but its window isn't
+		static void(__fastcall* const show)(void*, int, void*) = [](void* wm, int, void* d) { logf("late: shown with the battle's pictures gone"), ((void(__thiscall*)(void*, int, int, int, int))0x603190)(wm, 0, 0, 800, 600), ((void(__thiscall*)(void*, void*))0x602a60)(wm, d); };
+		if (at<uint8_t>(0x462efd) != 0xe8) return "no call";
+		const uint32_t rel = (uint32_t)show - 0x462f02;
+		patch(0x462efe, &rel, 4);
+		return "ok";
+	}
 	if (o == "ground") {
 		const bool had = s_ground[0] >= 0;
 		s_ground[0] = atoi(a), s_ground[1] = *b ? atoi(b) : -1;
@@ -397,7 +420,7 @@ static void replace(const char* mod, const char* name, void* to)
 static BOOL WINAPI t_true1(const void*) { return TRUE; }
 static BOOL WINAPI t_setpos(int, int) { return TRUE; }
 static BOOL WINAPI t_getpos(POINT* p) { *p = s_mouse; if (g_hwnd) *p = window_mouse(), ClientToScreen(g_hwnd, p); return TRUE; }
-static HWND WINAPI t_fore() { return g_hwnd; }
+static HWND WINAPI t_fore() { return s_away ? GetDesktopWindow() : g_hwnd; }
 static SHORT WINAPI t_key(int vk) { return s_down[vk & 255] ? (SHORT)0x8001 : 0; }
 static int WINAPI t_box(HWND, LPCSTR t, LPCSTR c, UINT type) { logf("MESSAGE BOX: %s: %s", c ? c : "", t ? t : ""); return (type & 15) >= MB_YESNOCANCEL && (type & 15) <= MB_YESNO ? IDNO : IDOK; }
 static int WINAPI t_boxw(HWND, LPCWSTR t, LPCWSTR c, UINT type) { logf("MESSAGE BOX: %ls: %ls", c ? c : L"", t ? t : L""); return (type & 15) >= MB_YESNOCANCEL && (type & 15) <= MB_YESNO ? IDNO : IDOK; }

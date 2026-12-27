@@ -4,7 +4,7 @@ struct Config {
 	int window_mode = 0;
 	int era_hd = 0;
 	int on = 1;               // off: the game's own picture
-	int vsync = 0;
+	int vsync = 1;
 	int ui_text = 0;
 	float render_scale = 1;   // 3D resolution relative to the window
 	float pitch = 67, fov = 57, zoom = 1.06f; // the camera: degrees down, field of view, zoom

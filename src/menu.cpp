@@ -115,7 +115,57 @@ static void labels(const World& f, int w, int h)
 	}
 }
 
-void menu_frame(int w, int h, float fps, const World* fight) // (the renderer's thread) into the bound framebuffer
+// The labels of a mod: as large as the game's picture is, over their things wherever the camera has them, the nearest on top.
+// Where two would cover each other the one further away moves up.
+static void tags(const World& f, float k)
+{
+	static std::shared_ptr<const Tags> up;
+	static GLuint tex;
+	const Tags& t = *f.tags;
+	if (up != f.tags) {
+		up = f.tags;
+		glDeleteTextures(1, &tex), glCreateTextures(GL_TEXTURE_2D, 1, &tex);
+		glTextureStorage2D(tex, 1, GL_RGB8, TAGS_W, t.h);
+		glTextureSubImage2D(tex, 0, 0, 0, TAGS_W, t.h, GL_BGRA, GL_UNSIGNED_BYTE, t.px.data());
+		glTextureParameteri(tex, GL_TEXTURE_MIN_FILTER, GL_LINEAR), glTextureParameteri(tex, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	}
+	const Camera& c = hd_camera();
+	const ImVec2 a(f.rx * k, f.ry * k), b((f.rx + f.rw) * k, (f.ry + f.rh) * k);
+	struct Box { float x, y, w, h, far_; int pic; };
+	std::vector<Box> all;
+	for (const Tag& g : t.at) {
+		float u, v, far_;
+		if (!camera_project(c, g.ax, g.ay, land_height(f.map->land[f.z], g.ax, g.ay), u, v, far_)) continue;
+		const float p = .5f / (tanf(c.fov / 2) * far_), W = t.pic[g.pic].w * k, H = t.pic[g.pic].h * k; // (a thing's picture stands there: camera_on_thing)
+		u += (g.x - g.ax) * p / c.aspect, v -= (g.ay - g.y) * thing_height() * p;
+		all.push_back({ a.x + u * (b.x - a.x) - W / 2, a.y + v * (b.y - a.y) - H / 2, W, H, far_, g.pic });
+	}
+	std::stable_sort(all.begin(), all.end(), [](const Box& p, const Box& q) { return p.far_ < q.far_; });
+	for (size_t i = 1; i < all.size(); i++) {
+		Box& o = all[i];
+		const float y = o.y;
+		for (size_t j = 0; j < i; j++)
+			if (const Box& q = all[j]; o.x < q.x + q.w + k && q.x < o.x + o.w + k && o.y < q.y + q.h + k && q.y < o.y + o.h + k) o.y = q.y - o.h - 2 * k, j = (size_t)-1;
+		if (y - o.y > 2.2f * o.h) o.y = y; // (too many)
+	}
+	ImDrawList* d = ImGui::GetBackgroundDrawList();
+	d->PushClipRect(a, b);
+	for (size_t i = all.size(); i--;) {
+		const Box& o = all[i];
+		const float x = roundf(o.x), y = roundf(o.y), e = 3 * k;
+		if (x >= b.x || y >= b.y || x + o.w <= a.x || y + o.h <= a.y) continue;
+		bool seen = true; // (no window over it)
+		for (int n = 0; n < 4 && seen; n++) seen = picture_is_map(std::clamp(n & 1 ? x + o.w : x, a.x + 1, b.x - 2) / ImGui::GetIO().DisplaySize.x, std::clamp(n & 2 ? y + o.h : y, a.y + 1, b.y - 2) / ImGui::GetIO().DisplaySize.y);
+		if (!seen) continue;
+		d->AddRectFilled(ImVec2(x + e, y + o.h), ImVec2(x + o.w + e, y + o.h + e), IM_COL32(0, 0, 0, 110));
+		d->AddRectFilled(ImVec2(x + o.w, y + e), ImVec2(x + o.w + e, y + o.h), IM_COL32(0, 0, 0, 110));
+		const TagPic& p = t.pic[o.pic];
+		d->AddImage((ImTextureID)(intptr_t)tex, ImVec2(x, y), ImVec2(x + o.w, y + o.h), ImVec2(0, (float)p.y / t.h), ImVec2((float)p.w / TAGS_W, (float)(p.y + p.h) / t.h));
+	}
+	d->PopClipRect();
+}
+
+void menu_frame(int w, int h, float fps, const World* on, float k) // (the renderer's thread) into the bound framebuffer
 {
 	const int oldMode = cfg.window_mode;
 	if (rt_dlss5_came()) { // the player said yes to it: on, with what it needs
@@ -124,8 +174,9 @@ void menu_frame(int w, int h, float fps, const World* fight) // (the renderer's 
 		if (cfg.upscaler == 2) cfg.upscaler = 0;
 		if (!g_menu) config_save();
 	}
-	if (!g_menu && !(fight && !fight->battle->labels.empty())) return;
-	std::lock_guard<std::mutex> k(s_mx);
+	const bool fight = on && on->battle && !on->battle->labels.empty(), named = on && !on->battle && on->tags;
+	if (!g_menu && !fight && !named) return;
+	std::lock_guard<std::mutex> l(s_mx);
 	const float scale = std::clamp(h / 1080.f, 1.f, 4.f);
 	const bool resize = !s_ready || scale != s_ui || s_text != cfg.ui_text;
 	if (!s_ready) {
@@ -147,7 +198,8 @@ void menu_frame(int w, int h, float fps, const World* fight) // (the renderer's 
 	io.AddMousePosEvent((float)s_mouse.x, (float)s_mouse.y);
 	ImGui_ImplOpenGL3_NewFrame();
 	ImGui::NewFrame();
-	if (fight) labels(*fight, w, h);
+	if (fight) labels(*on, w, h);
+	if (named) tags(*on, k);
 	if (!g_menu) { ImGui::Render(), ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData()); return; }
 	ImGui::SetNextWindowPos(ImVec2(w * .5f, h * .5f), ImGuiCond_Appearing, ImVec2(.5f, .5f));
 	bool open = true;

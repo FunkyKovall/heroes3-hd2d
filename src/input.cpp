@@ -12,15 +12,22 @@ static WNDPROC s_game;
 // +0xec, +0xf0) for the click to add again. So it gets a place whose tile is ours, and the right numbers afterwards.
 typedef int(__thiscall* mouse_t)(char*, int, int);
 static mouse_t o_mouse, o_mouse2;
+static POINT s_at; // the last mouse message's place, in the game's pixels
 static int pick(mouse_t orig, char* adv, int x, int y)
 {
 	static bool inside;
 	const auto w = scene_latest();
 	const char* dlg = *(char**)(adv + 0x44);
 	float px, py;
+	// The map may lie some pixels off its tiles (a hero walks, ERA's smooth scrolling). Our picture has that in it, but others take it
+	// from the mouse's place: HD Mod from the message (not with ERA), ERA's plugin inside the game's function. So neither counts here.
+	int &fx = *(int*)(adv + 0xf4), &fy = *(int*)(adv + 0xf8);
+	const int ofx = fx, ofy = fy, gx = x, gy = y;
+	if (abs(x + fx - s_at.x) < abs(x - s_at.x)) x += fx;
+	if (abs(y + fy - s_at.y) < abs(y - s_at.y)) y += fy;
 	if (inside || !cfg.on || !g_map_shown || !w || !dlg || x < w->rx || y < w->ry || x >= w->rx + w->rw || y >= w->ry + w->rh ||
 	    !(scene_hit(*w, hd_camera(), (x - w->rx + .5f) / w->rw, (y - w->ry + .5f) / w->rh, px, py) || // a thing: the tile that pixel is on in the game's own picture
-	      camera_pick(hd_camera(), w->map->land[w->z], (x - w->rx + .5f) / w->rw, (y - w->ry + .5f) / w->rh, px, py))) return orig(adv, x, y);
+	      camera_pick(hd_camera(), w->map->land[w->z], (x - w->rx + .5f) / w->rw, (y - w->ry + .5f) / w->rh, px, py))) return orig(adv, gx, gy);
 	uint16_t &ex = *(uint16_t*)(adv + 0xe4), &ey = *(uint16_t*)(adv + 0xe6);
 	const uint16_t ox = ex, oy = ey;
 	const int X = (int16_t)(ox << 6) >> 6, Y = (int16_t)(oy << 6) >> 6;
@@ -30,10 +37,11 @@ static int pick(mouse_t orig, char* adv, int x, int y)
 	const bool same = cx == dx && cy == dy;
 	cx = same ? k : -1, cy = same ? m : -1;
 	ex = (ox & ~0x3ff) | ((X + dx - k) & 0x3ff), ey = (oy & ~0x3ff) | ((Y + dy - m) & 0x3ff);
+	fx = fy = 0;
 	inside = true;
 	const int r = orig(adv, k * 32 + 16, m * 32 + 16);
 	inside = false;
-	ex = ox, ey = oy, cx = dx, cy = dy;
+	ex = ox, ey = oy, cx = dx, cy = dy, fx = ofx, fy = ofy;
 	return r;
 }
 static int __fastcall h_mouse(char* adv, int, int x, int y) { return pick(o_mouse, adv, x, y); }   // the player's turn
@@ -190,7 +198,7 @@ static LRESULT CALLBACK message(HWND h, UINT m, WPARAM w, LPARAM l)
 	}
 	if (s_known && FULL && (m == WM_DISPLAYCHANGE || (m == WM_SETTINGCHANGE && w == SPI_SETWORKAREA && cfg.window_mode == 3))) full_screen(true);
 	const bool mouse = m >= WM_MOUSEFIRST && m <= WM_MOUSELAST;
-	if (mouse && m != WM_MOUSEWHEEL) { const POINT p = to_game({ (short)LOWORD(l), (short)HIWORD(l) }); l = MAKELPARAM(p.x, p.y); } // from here on in the game's pixels
+	if (mouse && m != WM_MOUSEWHEEL) { const POINT p = s_at = to_game({ (short)LOWORD(l), (short)HIWORD(l) }); l = MAKELPARAM(p.x, p.y); } // from here on in the game's pixels
 	if (m == WM_KEYDOWN && w == 'O' && GetKeyState(VK_CONTROL) < 0 && !(l >> 30 & 1)) {
 		if (GetKeyState(VK_SHIFT) < 0) cfg.on = !cfg.on, config_save(); // (the map changes when the game next draws it)
 		else menu_open(!g_menu);

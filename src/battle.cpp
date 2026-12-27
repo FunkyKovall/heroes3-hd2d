@@ -338,6 +338,7 @@ static void __fastcall h_pcx8(char* p, int, int sx, int sy, int w, int h, void* 
 }
 static void __fastcall h_pcx16(char* p, int, int sx, int sy, int w, int h, void* buf, int x, int y, int W, int H, int pitch, int key)
 {
+	if (tag_blit(p, sx, sy, w, h, buf, x, y)) return;
 	if (w < 1 || h < 1 || !to_field(buf, x, y, w, h) || !ours()) { o_pcx16(p, sx, sy, w, h, buf, x, y, W, H, pitch, key); return; }
 	// the field itself, or what was under something that moves on
 	for (int j = std::max(y, s_y0); j < std::min({ y + h, s_y0 + PAINT_H, H }); j++) {
@@ -504,7 +505,7 @@ static void check_arena()
 {
 	const char* cm = CM;
 	const char *all = *(char**)(cm + 0x53b0), *in = *(char**)(cm + 0x53ac); // the game's own picture of the field, and the part under the hexes without them
-	if (!all || !in) return;
+	if (!all || !in || !at<int>(0x698a68)) return; // (at the battle's end the game frees them, its window is still open, and the pointers stay)
 	const int W = *(int*)(all + 0x24), H = *(int*)(all + 0x28), P = *(int*)(all + 0x2c), w = *(int*)(in + 0x24), h = *(int*)(in + 0x28), p = *(int*)(in + 0x2c);
 	const char *a = *(char**)(all + 0x30), *b = *(char**)(in + 0x30);
 	if (W < PAINT_W || H < PAINT_H || P < W * 4 || p < w * 4 || !a || !b) { LOGONCE("the battle's picture isn't as I know it"); return; }

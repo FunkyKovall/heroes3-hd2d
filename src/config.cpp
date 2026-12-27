@@ -37,7 +37,7 @@ const Opt OPTS[] = {
 	F(battle_hexes, "Hexagons", "How strongly the grid and reachable hexes shine", 0, 2),
 	F(battle_grass, "Grass", nullptr, 0, 2),
 	H("Towns"),
-	I(town, "Towns in 3D", "Off: the game's own picture", 0, 1, nullptr),
+	I(town, "Towns in 3D", "Off: the game's own picture. Towns that a mod paints stay as the mod shows them", 0, 1, nullptr),
 	F(town_sway, "Slow camera movement", "0: the camera stands still", 0, 2),
 	F(town_follow, "Camera follows the mouse", "0: it doesn't", 0, 2),
 	F(town_dusk, "Evening", "How dark the last two days of the week get, with lit windows; 0: always day", 0, 1),

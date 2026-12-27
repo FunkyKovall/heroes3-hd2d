@@ -281,7 +281,7 @@ static DWORD WINAPI render_thread(void*)
 		glBindVertexArray(s_vao);
 		glDrawArrays(GL_TRIANGLES, 0, 3);
 		hd_prof("over it");
-		menu_frame(w, h, fps, show && !g_bare && b->battle ? b.get() : nullptr);
+		menu_frame(w, h, fps, show && !g_bare && (b->battle || b->tags) ? b.get() : nullptr, (float)w / s_uiw);
 		std::string dump;
 		{ std::lock_guard<std::mutex> l(s_dump_mx); static int late; if (s_dump.empty()) late = 0; else if (t >= 1 || !show || ++late > 40) dump.swap(s_dump); }
 		if (!dump.empty()) {

@@ -25,11 +25,47 @@ static char* mgr() { return at<char*>(0x69954c); }
 static char* dialog() { char* m = mgr(); return m && *(char**)(m + 0x38) && *(char**)(m + 0x3c) ? *(char**)(m + 0x118) : nullptr; }
 static const char* back() { return *(char**)(*(char**)(mgr() + 0x3c) + 0x30); } // the painting
 static bool s_bad;
+// Our depths belong to the game's own paintings. A mod may bring another town, or paint the town itself and leave the game's
+// painting empty: then it stays as the mod shows it. How alike they are, from how bright 17 x 8 places are: the same town 1,
+// painted anew (HD Edition, TrueHD) .81 or more, another town .70 at most, an empty one 0.
+static bool original(int type)
+{
+	static const char* const PAINTED[TOWNS] = {
+		"cccca89877878bbcc877799777667778787777788777889aa886767676656887656664555566667766665544555556665655665555555545555555555555556455555445",
+		"2347bdeeeeeeeeca61334458cddeedb854112333345656643332233333333333333344555554554444434334445555555544333444554544445454545545555445544545",
+		"bb99aaaadddddddba9abfdeccccbabd9a8a98baeeeed8567886cbcb7bca983869c6988abc632245b8d98779a999576679799b8754577dcb89c9676898aba788bbcdc9bdc",
+		"0000011112222212200000000001111111012311111111111221023111111000000011110000000000011111111111111101100011111111121111000011011112211111",
+		"3332332333223331233333333333333223222112222222223323212221122222233233322322233333333333444344444434444444344444444344434444434444444444",
+		"2221111111111011023322222221111120333322221112222224322012210110221230232222211101212222322002122223223222211111232222212112221113321120",
+		"878999aaaaa9aaaaa5468abbbbabb99877725368899999545567567688865733367569788876467574785767777666676767666888777778768776798888777787667676",
+		"3333333334666433346653333356664323466625554676754443545244434433433411121222222222212111113222211222211111243322222332221133323323332223",
+		"676667a9aababb87848999acdcdbabc9533687789ccba96674223323455b7246324212335555445444342345667775555557436666676344555553445443663344345645",
+		"458788aa86655433210144458754443344212333257789aaaa81132223168abb854334322122357764322222221212233432232322111233333333222233313223333333",
+		"9bcddcbbbbbccccdc68bcddddcdeeb7678779ddccaaaab78b556a99abb88878776315677789bca8887564566867678668a81226989cdaabaa9851337ac97989bcccaaa87",
+		"4433322222223354335443333343335443325521222332343112344533334333541135688562568876731122378996874578983345764885533776435674148756665885" };
+	const char* px = *(char**)(back() + 0x30);
+	const int pitch = *(int*)(back() + 0x2c);
+	float alike = 0;
+	if (type < (GetModuleHandleA("HotA.dll") ? TOWNS : 9) && px && pitch >= TOWN_W * 4) {
+		float a[136], b[136], ma = 0, mb = 0, aa = 0, bb = 0, ab = 0;
+		for (int i = 0; i < 136; i++) {
+			int sum = 0;
+			for (int y = 0; y < 9; y++) for (int x = 0; x < 9; x++) { const uint32_t p = *(uint32_t*)(px + (i / 17 * 46 + 2 + y * 5) * pitch + (i % 17 * 47 + 2 + x * 5) * 4); sum += (p >> 16 & 255) * 3 + (p >> 8 & 255) * 6 + (p & 255); }
+			const char c = PAINTED[type][i];
+			a[i] = sum / 12960.f, b[i] = (float)(c <= '9' ? c - '0' : c - 'a' + 10), ma += a[i] / 136, mb += b[i] / 136;
+		}
+		for (int i = 0; i < 136; i++) aa += (a[i] - ma) * (a[i] - ma), bb += (b[i] - mb) * (b[i] - mb), ab += (a[i] - ma) * (b[i] - mb);
+		if (aa > .01f) alike = ab / sqrtf(aa * bb);
+	}
+	static int said = -1;
+	if (alike < .75f && said != type) said = type, logf("town %d: a mod's own painting (%.2f like the game's), shown as the mod does", type, alike);
+	return alike >= .75f;
+}
 bool town_on()
 {
 	if (!cfg.on || !cfg.town || !WM || s_bad) return false;
 	const char* d = dialog();
-	if (d) for (const char* p = *(char**)(WM + 0x50); p; p = *(char**)(p + 8)) if (p == d) return *(int*)(d + 0x20) >= TOWN_W && back() && *(int*)(back() + 0x24) == TOWN_W && *(int*)(back() + 0x28) == TOWN_H && (uint8_t)(*(char**)(mgr() + 0x38))[4] < (GetModuleHandleA("HotA.dll") ? TOWNS : 9); // (a WoG mod's own tenth town: as it is painted)
+	if (d) for (const char* p = *(char**)(WM + 0x50); p; p = *(char**)(p + 8)) if (p == d) return *(int*)(d + 0x20) >= TOWN_W && back() && *(int*)(back() + 0x24) == TOWN_W && *(int*)(back() + 0x28) == TOWN_H && original((uint8_t)(*(char**)(mgr() + 0x38))[4]);
 	return false;
 }
 

@@ -734,6 +734,92 @@ static bool ready(const char* adv)
 {
 	return adv && *(char**)(adv + 0x44) && *(char**)(adv + 0x5c) && MAINP && PLAYER && at<void*>(0x698a48) && *(void**)(*(char**)(adv + 0x5c) + 0xd0);
 }
+// The names over things while Alt is held (ERA's Game Enhancement Mod): the mod hangs on the painter's calls for each tile, which
+// are not made any more. So the painter runs once, for the mod to see to its key, but with calls that pass it by (it names each
+// thing once). Then every tile that has something is painted in the middle of the picture, where the map's key colour goes
+// later, and what the mod copies there is that tile's label.
+struct Blit { int x, y, w, h; std::vector<uint32_t> px; };
+static std::vector<Blit>* s_blits;
+bool tag_blit(const char* pic, int sx, int sy, int w, int h, const void* to, int x, int y) // (from battle.cpp's hook) true: kept, not drawn
+{
+	if (!s_blits || to != *(void**)(SCREEN + 0x30)) return false;
+	w = std::min(w, *(int*)(pic + 0x24) - sx), h = std::min(h, *(int*)(pic + 0x28) - sy);
+	if (sx < 0 || sy < 0 || w <= 0 || h <= 0 || *(int*)(pic + 0x2c) < (sx + w) * 4) return true;
+	Blit b = { x, y, w, h };
+	b.px.resize((size_t)w * h);
+	for (int i = 0; i < h; i++) memcpy(&b.px[(size_t)i * w], *(char**)(pic + 0x30) + (sy + i) * *(int*)(pic + 0x2c) + sx * 4, w * 4);
+	s_blits->push_back(std::move(b));
+	return true;
+}
+static std::shared_ptr<const Tags> tags(char* adv, int X, int Y, const World& w)
+{
+	static const int key = GetPrivateProfileIntA("ControlSettings", "KeyCode", VK_MENU, ".\\Runtime\\gem_AdventureMapHints.ini");
+	if (GetAsyncKeyState(key) >= 0) return nullptr;
+	typedef void(__thiscall* tile_t)(char*, int, int, int, int, int);
+	static const uint32_t CALLS[2][2] = { { 0x40f5d7, 0x410b60 }, { 0x40f6a5, 0x412180 } }; // the things of a tile, the clouds over it
+	tile_t over = nullptr;
+	uint8_t was[2][6];
+	for (int i = 0; i < 2; i++) {
+		const uint32_t a = CALLS[i][0], to = at<uint8_t>(a) == 0xe8 ? a + 5 + at<int32_t>(a + 1) : at<uint16_t>(a) == 0x15ff ? at<uint32_t>(at<uint32_t>(a + 2)) : CALLS[i][1];
+		if (to != CALLS[i][1]) over = (tile_t)to;
+		memcpy(was[i], (void*)a, 6);
+	}
+	if (!over) return nullptr;
+	static std::shared_ptr<const Tags> last; // (they stay on their things while the view moves: a new look four times a second is enough)
+	static double since;
+	static uint32_t id;
+	static int z;
+	const double t0 = now();
+	if (id == w.map->id && z == w.z && t0 - since < .25 && t0 >= since) return last;
+	id = w.map->id, z = w.z, since = t0;
+	for (int i = 0; i < 2; i++) {
+		uint8_t call[6] = { 0xe8, 0, 0, 0, 0, 0x90 };
+		*(int32_t*)(call + 1) = int32_t(CALLS[i][1] - CALLS[i][0] - 5);
+		if (was[i][0] == 0xe8 || was[i][0] == 0xff) patch(CALLS[i][0], call, was[i][0] == 0xff ? 6 : 5);
+	}
+	o_draw(adv, X, Y, w.z, 1, 0);
+	for (int i = 0; i < 2; i++) patch(CALLS[i][0], was[i], 6);
+	const char* m = *(char**)(adv + 0x5c);
+	const Tile* tiles = *(Tile**)(m + 0xd0) + (size_t)w.z * w.map->w * w.map->h;
+	const int mx = w.rw / 64, my = w.rh / 64, fx = mx * 32 + *(int*)(adv + 0xf4), fy = my * 32 + *(int*)(adv + 0xf8);
+	auto out = std::make_shared<Tags>();
+	std::vector<Blit> got;
+	s_blits = &got;
+	for (int x = w.wx + w.wn; x-- > w.wx;) // (from the east: the mod shifts a label where one from further west was)
+		for (int y = w.wy; y < w.wy + w.wm; y++) {
+			const Tile& t = tiles[(size_t)y * w.map->w + x];
+			if (w.fog[(size_t)y * w.map->w + x] || (t.a == t.b && !(t.flags & 0x10))) continue;
+			got.clear();
+			over(adv, x, y, w.z, mx, my);
+			for (Blit& b : got) {
+				Tag g = { x * 32.f + b.x - fx + b.w / 2.f, y * 32.f + b.y - fy + b.h / 2.f, x * 32 + 16.f, y * 32 + 28.f, 0 };
+				float best = 1e9f;
+				for (const uint16_t* q = t.a; q && q < t.b; q += 2) // which of the things here it is: the one it's in the middle of
+					for (const Spr& s : w.spr) if (s.uid == 0x20000u + *q) {
+						const Type& ty = (*(Type**)(m + 4))[(*(Obj**)(m + 0x14))[*q].type];
+						const float d = hypotf(s.x + s.ox + s.w / 2.f - g.x, s.y - s.oy - s.h / 2.f - g.y);
+						if ((ty.visit[0] || ty.visit[1]) && d < best) best = d, g.ax = s.fx & FX_FLAT ? g.x : s.ax, g.ay = s.fx & FX_FLAT ? g.y : s.ay;
+						break;
+					}
+				size_t i = 0;
+				for (; i < out->pic.size(); i++) if (const TagPic& p = out->pic[i]; p.w == b.w && p.h == b.h) {
+					int r = 0;
+					while (r < b.h && !memcmp(&out->px[(size_t)(p.y + r) * TAGS_W], &b.px[(size_t)r * b.w], b.w * 4)) r++;
+					if (r == b.h) break;
+				}
+				if (i == out->pic.size()) {
+					b.w = std::min(b.w, TAGS_W), out->pic.push_back({ out->h, b.w, b.h });
+					out->px.resize((size_t)(out->h + b.h) * TAGS_W);
+					for (int r = 0; r < b.h; r++) memcpy(&out->px[(size_t)(out->h + r) * TAGS_W], &b.px[b.px.size() / b.h * r], b.w * 4);
+					out->h += b.h;
+				}
+				g.pic = (int)i, out->at.push_back(g);
+			}
+		}
+	s_blits = nullptr;
+	if (g_test) logf("%d labels, %d pictures, %.1f ms", (int)out->at.size(), (int)out->pic.size(), (now() - t0) * 1000);
+	return last = out->at.empty() ? nullptr : out;
+}
 static void __fastcall h_draw(char* adv, int, int X, int Y, int Z, int forced, int panel)
 {
 	static bool ours; // drew the last one: the original only repaints what it thinks has changed, so all of it then
@@ -755,6 +841,7 @@ static void __fastcall h_draw(char* adv, int, int X, int Y, int Z, int forced, i
 	const double t0 = now();
 	check_map(adv);
 	auto w = gather(adv, X, Y, Z);
+	w->tags = tags(adv, X, Y, *w);
 	const char* s = SCREEN;
 	const int sw = *(int*)(s + 0x24), sh = *(int*)(s + 0x28), pitch = *(int*)(s + 0x2c);
 	char* px = *(char**)(s + 0x30);

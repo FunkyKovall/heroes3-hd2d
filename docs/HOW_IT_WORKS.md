@@ -28,6 +28,9 @@ HotA, ERA's Wake of Gods and Complete under HD Mod are all built on Shadow of De
 - **Heroes on the map:** plugins put more hero classes into the game's tables. So the game's own code is asked which picture belongs to a hero.
 - **Obstacles in battle:** HotA draws them the way it draws creatures, the original game the way it draws missiles. The battlefield's list of obstacles tells them apart.
 - **Battlefields of mods:** a background whose name doesn't start with `CmBk` comes from a mod. Its floor becomes the ground like the game's own, and what is painted above the floor stands behind the field, in place of our trees and hills.
+- **Towns of mods:** the depth of a town belongs to the game's own painting. How bright 17 x 8 places of the painting are tells whether it is that town, also repainted by HD Edition or TrueHD. Any other town, or one that a mod draws itself (Towns of Day and Night), stays exactly as the mod shows it.
+- **Names while Alt is held:** Game Enhancement Mod draws them inside the game's painter for each tile, which ours replaces. While the key is down the tiles are painted once more for the mod, what it copies is kept as a picture, and each name stands over its object in our view.
+- **Smooth map scrolling:** ERA's plugin lets you drag the map with the right mouse button and may leave it between two tiles. It takes those pixels from the mouse's place, but our place for the mouse already has them in it, so they are hidden from it while the game looks for the tile.
 - **HD Mod's graphics mode:** as a mod of ERA, ours is loaded before HD Mod reads its settings and answers "4" (32-bit DirectDraw) when it asks. `era.ini` is not changed.
 - **ERA slows down the message loop:** its hook on `PeekMessageA` sleeps on every second call, and the graphics driver's own threads were caught by it (3 frames a second). Now only the game's thread goes through it.
 - **HD Mod's names:** `HD_WOG.dll` and `era.ini`, or `HD_SOD.dll` and `sod.ini`, instead of `HD_HOTA.dll` and `hota.ini`.
@@ -54,7 +57,7 @@ Press **Ctrl+O** in the game. Closing the menu writes `h3hd.ini` in the game fol
 | Picture | `on` | 1 | 0 or 1 | HD picture. Off: the game's own flat picture (Ctrl+Shift+O switches) |
 | Picture | `window_mode` | 0 | 0 follow HD Mod, 1 windowed, 2 borderless, 3 borderless with taskbar | Display mode. F4 switches between it and the window |
 | Picture | `era_hd` | 0 | 0 or 1 | ERA HD graphics. Artwork from `era_hd.pack`, made with `tools/import_era_hd.py`; needs a restart |
-| Picture | `vsync` | 0 | 0 or 1 | V-sync |
+| Picture | `vsync` | 1 | 0 or 1 | V-sync |
 | Picture | `ui_text` | 0 | 0 or 1 | Clearer text. Sharper interface, larger numbers on the stacks |
 | Picture | `render_scale` | 1 | 0.5 to 2 | 3D resolution. Relative to the window |
 | Picture | `dlss` | 1 | 0 off, 1 native, 2 quality, 3 balanced, 4 performance, 5 ultra performance | Upscaling. NVIDIA DLSS (RTX cards) or AMD FSR; the button above gets their files |
@@ -75,7 +78,7 @@ Press **Ctrl+O** in the game. Closing the menu writes `h3hd.ini` in the game fol
 | Battles | `battle_tall` | 1 | 0.6 to 1.6 | Height of things. Creatures, heroes, obstacles: 1 as the artists drew them, from every angle |
 | Battles | `battle_hexes` | 2 | 0 to 2 | Hexagons. How strongly the grid and reachable hexes shine |
 | Battles | `battle_grass` | 0.99 | 0 to 2 | Grass |
-| Towns | `town` | 1 | 0 or 1 | Towns in 3D. Off: the game's own picture |
+| Towns | `town` | 1 | 0 or 1 | Towns in 3D. Off: the game's own picture. Towns that a mod paints stay as the mod shows them |
 | Towns | `town_sway` | 1 | 0 to 2 | Slow camera movement. 0: the camera stands still |
 | Towns | `town_follow` | 1 | 0 to 2 | Camera follows the mouse. 0: it doesn't |
 | Towns | `town_dusk` | 0.7 | 0 to 1 | Evening. How dark the last two days of the week get, with lit windows; 0: always day |
