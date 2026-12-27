@@ -143,7 +143,7 @@ static LRESULT CALLBACK message(HWND h, UINT m, WPARAM w, LPARAM l)
 		else menu_open(!g_menu);
 		return 0;
 	}
-	if (m == WM_KEYDOWN && w == 'F' && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_SHIFT) < 0) { if (!(l >> 30 & 1)) cfg.fog_smoke = !cfg.fog_smoke, config_save(); return 0; }
+	if (m == WM_KEYDOWN && w == 'F' && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_SHIFT) < 0) { if (!(l >> 30 & 1)) cfg.fog_smoke = (cfg.fog_smoke + 1) % 3, config_save(); return 0; }
 	if (m == WM_KEYDOWN && w == VK_F11) { if (!(l >> 30 & 1)) screenshot(); return 0; }
 	if (g_menu) {
 		if (menu_message(m, w, mouse && m != WM_MOUSEWHEEL ? MAKELPARAM((short)LOWORD(l) * g_out_w / g_game_w, (short)HIWORD(l) * g_out_h / g_game_h) : l)) return 0;

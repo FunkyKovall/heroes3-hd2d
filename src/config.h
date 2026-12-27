@@ -19,7 +19,8 @@ struct Config {
 	float detail = 1.71f;      // fine structure added to the ground
 	float wave_height = 2.34f, foam = 2, water_clarity = 1.93f, mirror = 1.01f;
 	float relief = 1.41f;
-	int fog_smoke = 1; // over what isn't explored; 0: plain black
+	float star_density = .5f, star_brightness = 1, star_twinkle = 1, star_motion = 1;
+	int fog_smoke = 1; // over what isn't explored; 0 black, 1 clouds, 2 stars
 	float cloud_height = 70, cloud_light = 1, cloud_speed = 1; // over what isn't explored
 	float volcano = 1.1f, volcano_height = 1.27f, volcano_width = 0.64f, volcano_puffs = 1.11f, volcano_speed = 0.92f, volcano_wind = 1.52f, volcano_glow = 1.77f; // the clouds out of the craters
 	int battle = 1;           // battles in 3D

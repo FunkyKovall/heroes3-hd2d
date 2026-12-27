@@ -51,7 +51,8 @@ finished picture, as in any other game.
 
 - 🗺️ **The adventure map in perspective:** hills of trees and rocks with real shadows, lava that glows, camp fires that light their
   surroundings. Zoom with the mouse wheel.
-- 🌫️ **A fog of war worth the name:** the unexplored world lies under slow, rolling smoke. Prefer the plain black of the original? **Ctrl+Shift+F** turns the smoke off and on.
+- In **Ctrl+O**, select **Starfield** under **Fog of war**. Adjust star density, brightness, twinkle and movement. Set both animation sliders to zero for a static sky. Close the menu to save.
+- **Fog of war** - Press **Ctrl+Shift+F** to cycle through clouds, a starry night sky and solid black.
 - 🌋 **Volcanoes that smoke:** thick, rolling clouds that glow at the crater, drift with the wind and shade the ground.
 - 🌊 **A living sea:** waves, foam, clear shallows, and boats and islands mirrored in the water.
 - ⚔️ **Battles in a real field:** trees, rocks and cliffs all around, for every kind of ground. Turn the view with the middle mouse button.
@@ -156,7 +157,7 @@ are not touched.
 |---|---|
 | **Ctrl+O** | Settings (Esc or Ctrl+O closes them) |
 | **Ctrl+Shift+O** | HD off and on, to compare with the original picture |
-| **Ctrl+Shift+F** | The smoke over the unexplored off and on; without it, it is plain black |
+| **Ctrl+Shift+F** | Cycle through clouds, starfield and black fog |
 | **F4** | Full screen and back, at any resolution. The picture is scaled up to the monitor; other proportions get black bars |
 | **Mouse wheel** | Zoom, on the map and in battles |
 | **Middle mouse button** | Turns the view in battles; twice puts it back |

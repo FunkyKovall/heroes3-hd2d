@@ -125,6 +125,7 @@ uniform vec3 u_skyh, u_skyz; // the level's sky: horizon, zenith
 uniform vec3 u_tint;     // the sea's colour
 uniform sampler2D u_fog;   // what isn't explored: a tile a texel, 1 outside the map; g: the same, spread wide
 uniform sampler2D u_noise; // 256 x 256, tileable
+uniform vec4 u_stars; // density, brightness, twinkle, motion
 uniform vec4 u_cloud;      // the clouds over it: height (below 0: none, it's black), brightness, time, how tall a pixel of an object is
 uniform vec4 u_eye;        // world position of the eye, yaw
 uniform vec4 u_sky0, u_sky1; // a battle (w 1): its sky overhead and at the horizon (w 1: a cave)
@@ -177,6 +178,28 @@ vec3 skyAt(vec3 d)
 	c = mix(c, white, k * 0.78);
 	float mu = max(dot(d, u_sunw.xyz), 0.0);
 	return c + u_sunc * (0.28 * pow(mu, 8.0) + 0.9 * pow(mu, 300.0)) * min(u_sun.w, 1.0);
+}
+float starHash(vec2 p) {
+ vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));
+ q += dot(q,q.yzx+33.33);
+ return fract((q.x+q.y)*q.z);
+}
+vec3 starField(vec2 p) {
+ vec3 c = vec3(.004,.007,.026);
+ for(int k=0;k<2;k++){
+  vec2 q=p/(k==0?6.0:17.0), cell=floor(q);
+  float h=starHash(cell);
+  // Whole cycles per hour keep the animation continuous when the clock wraps.
+  float phase=6.2831853*starHash(cell+83.);
+  float t=u_cloud.z*(6.2831853/3600.)*floor(480.+860.*starHash(cell+53.));
+  float glow=1.+u_stars.z*(.38*sin(t+phase)+.17*sin(2.*t+3.*phase));
+  vec2 d=(fract(q)-.15-.7*vec2(starHash(cell+7.),starHash(cell-31.)))*(k==0?6.:17.);
+  d-=.21*u_stars.w*vec2(sin(t+phase),cos(t+phase*2.));
+  float r=dot(d,d);
+  c+=mix(vec3(.31,.52,1.),vec3(1.,.92,.8),starHash(cell+19.))*step(1.-u_stars.x, starHash(cell+117.))*u_stars.y*glow*pow(h,4.)*
+    (k==0?1.1*exp(-2.2*r):3.1*exp(-1.15*r)+.14*exp(-.15*r));
+ }
+ return c;
 }
 float cloud(vec2 p) // how thick (0..1)
 {
@@ -332,7 +355,7 @@ void main()
 			c = mix(c, u_hazecol * u_day.z * 1.15, clamp((1.0 - exp(-way * 0.016 * u_haze.w)) * smoothstep(0.30, 0.72, k) * 1.25, 0.0, 0.8));
 		}
 	}
-	c = mix(c, u_cloud.x < 0.0 ? vec3(0.0) : mix(vec3(0.045, 0.056, 0.088), vec3(0.150, 0.162, 0.205), smoothstep(6.0, 40.0, wp.z)) * u_cloud.y * u_day.z, hidden);
+	c = mix(c, u_cloud.x < -1.5 ? starField(u_eye.xy + rel.xy * (u_eye.z / max(-rel.z, 1.0))) : u_cloud.x < 0.0 ? vec3(0.0) : mix(vec3(0.045, 0.056, 0.088), vec3(0.150, 0.162, 0.205), smoothstep(6.0, 40.0, wp.z)) * u_cloud.y * u_day.z, hidden);
 	vec4 smoke = vec4(0.0); // from half resolution, of the neighbours as far away as this
 	vec2 hp = gl_FragCoord.xy * 0.5 - 0.5, hf = fract(hp);
 	float hw = 0.0, zs = depthAt(u_depth, ivec2(gl_FragCoord.xy));
