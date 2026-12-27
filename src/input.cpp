@@ -47,6 +47,31 @@ static int __fastcall h_mouse2(char* adv, int, int x, int y) { return pick(o_mou
 #define FULL at<int>(0x698808)
 int g_game_w = 800, g_game_h = 600;
 static bool s_known; // the game's functions for it
+static UINT s_switch;
+static bool s_launcher_full;
+static int s_borderless = 2;
+constexpr UINT fullCommand = 0x9c49, borderCommand = 0xd320, workCommand = 0xd321;
+
+// HD Mod rebuilds the menu when leaving fullscreen. Find View by its command,
+// so the position and system code page of the localised label do not matter.
+static void display_menu(HWND window)
+{
+	HMENU bar = GetMenu(window);
+	if (!bar) return;
+	for (int i = 0; i < GetMenuItemCount(bar); ++i) {
+		HMENU view = GetSubMenu(bar, i);
+		if (!view) continue;
+		if (GetMenuState(view, fullCommand, MF_BYCOMMAND) == (UINT)-1) continue;
+		if (GetMenuState(view, borderCommand, MF_BYCOMMAND) == (UINT)-1)
+			AppendMenuW(view, MF_STRING, borderCommand, L"Borderless window");
+		if (GetMenuState(view, workCommand, MF_BYCOMMAND) == (UINT)-1)
+			AppendMenuW(view, MF_STRING, workCommand, L"Borderless window with taskbar");
+	}
+}
+void request_window_mode() // Reconfigure only on the owning thread, outside the menu lock.
+{
+	if (s_switch) PostMessageA(g_hwnd, s_switch, 0, 0);
+}
 RECT picture_in(int w, int h) // the game's picture in a window: all of it, or as much as keeps its proportions
 {
 	const double a = (double)g_game_w / g_game_h, b = (double)w / h;
@@ -70,12 +95,14 @@ static void full_screen(bool on)
 	SetWindowLongA(g_hwnd, GWL_STYLE, on ? WS_POPUP | WS_VISIBLE : style);
 	SetWindowLongA(g_hwnd, GWL_EXSTYLE, 0);
 	((void(__fastcall*)(void*))0x4f8810)(nullptr); // the menu bar
+	if (!on) display_menu(g_hwnd);
 	MONITORINFO m = { sizeof m };
 	RECT r = { 0, 0, g_game_w, g_game_h };
-	if (on && GetMonitorInfoA(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST), &m)) r = m.rcMonitor;
+	if (on && GetMonitorInfoA(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST), &m))
+		r = cfg.window_mode == 3 ? m.rcWork : m.rcMonitor;
 	else AdjustWindowRectEx(&r, style, GetMenu(g_hwnd) != nullptr, 0), OffsetRect(&r, at<int>(0x698800) - r.left, at<int>(0x698804) - r.top);
 	SetWindowPos(g_hwnd, HWND_NOTOPMOST, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED);
-	((void(*)())0x50c370)(); // the game's settings
+	if (!cfg.window_mode) ((void(*)())0x50c370)(); // Only HD Mod's own F4 mode writes its settings.
 	CallWindowProcA(s_game, g_hwnd, WM_EXITSIZEMOVE, 0, 0); // (HD Mod holds the mouse in the window, or lets it go)
 	GetClientRect(g_hwnd, &r);
 	logf("full screen %s: %ldx%ld for %dx%d", on ? "on" : "off", r.right, r.bottom, g_game_w, g_game_h);
@@ -134,8 +161,34 @@ static bool over_map(HWND h, LPARAM l, bool screen)
 }
 static LRESULT CALLBACK message(HWND h, UINT m, WPARAM w, LPARAM l)
 {
-	if (s_known && (m == WM_KEYDOWN && w == VK_F4 || m == WM_COMMAND && LOWORD(w) == 0x9c49)) { if (m == WM_COMMAND || !(l >> 30 & 1)) full_screen(!FULL); return 0; }
-	if (m == WM_DISPLAYCHANGE && s_known && FULL) full_screen(true);
+	if (s_switch && m == s_switch) {
+		if (cfg.window_mode >= 2) s_borderless = cfg.window_mode;
+		full_screen(cfg.window_mode ? cfg.window_mode >= 2 : s_launcher_full);
+		return 0;
+	}
+	if (s_known && (m == WM_INITMENU || (m == WM_INITMENUPOPUP && !HIWORD(l)))) {
+		const LRESULT result = CallWindowProcA(s_game, h, m, w, l);
+		display_menu(h); // HotA can replace the menu when entering a battle or loading a map.
+		return result;
+	}
+	if (s_known && m == WM_COMMAND && !l && (LOWORD(w) == borderCommand || LOWORD(w) == workCommand)) {
+		s_borderless = cfg.window_mode = LOWORD(w) == workCommand ? 3 : 2;
+		config_save();
+		full_screen(true);
+		return 0;
+	}
+	if (s_known && ((m == WM_KEYDOWN && w == VK_F4) || (m == WM_COMMAND && LOWORD(w) == fullCommand))) {
+		if (m == WM_COMMAND || !(l >> 30 & 1)) {
+			if (cfg.window_mode) {
+				if (m == WM_COMMAND && !FULL) s_borderless = 2;
+				cfg.window_mode = FULL ? 1 : s_borderless;
+				config_save();
+			} else s_launcher_full = !FULL;
+			full_screen(!FULL);
+		}
+		return 0;
+	}
+	if (s_known && FULL && (m == WM_DISPLAYCHANGE || (m == WM_SETTINGCHANGE && w == SPI_SETWORKAREA && cfg.window_mode == 3))) full_screen(true);
 	const bool mouse = m >= WM_MOUSEFIRST && m <= WM_MOUSELAST;
 	if (mouse && m != WM_MOUSEWHEEL) { const POINT p = to_game({ (short)LOWORD(l), (short)HIWORD(l) }); l = MAKELPARAM(p.x, p.y); } // from here on in the game's pixels
 	if (m == WM_KEYDOWN && w == 'O' && GetKeyState(VK_CONTROL) < 0 && !(l >> 30 & 1)) {
@@ -200,7 +253,11 @@ void input_init(bool known) // (the game's thread, with its window and the other
 	s_game = (WNDPROC)SetWindowLongA(g_hwnd, GWL_WNDPROC, (LONG)message);
 	if (s_known) {
 		import_over(nullptr, "GetCursorPos", h_cursor), import_over("_HD3_.dll", "GetCursorPos", h_cursor), import_over("_HD3_.dll", "ClipCursor", h_clip);
-		if (FULL) full_screen(true);
+		s_launcher_full = FULL != 0;
+		s_switch = RegisterWindowMessageA("Heroes3HD2D.DisplayMode");
+		if (cfg.window_mode >= 2) s_borderless = cfg.window_mode;
+		if (FULL || cfg.window_mode) full_screen(cfg.window_mode ? cfg.window_mode >= 2 : s_launcher_full);
+		else display_menu(g_hwnd);
 	}
 	if (!known) return;
 	if (!(o_mouse = (mouse_t)hook_over(0x40e2c0, h_mouse)) || !(o_mouse2 = (mouse_t)hook_over(0x40de10, h_mouse2))) logf("the mouse functions are not the ones I know");

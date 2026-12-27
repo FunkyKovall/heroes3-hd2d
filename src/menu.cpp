@@ -101,6 +101,7 @@ static void labels(const World& f, int w, int h)
 
 void menu_frame(int w, int h, float fps, const World* fight) // (the renderer's thread) into the bound framebuffer
 {
+	const int oldMode = cfg.window_mode;
 	if (!g_menu && !(fight && !fight->battle->labels.empty())) return;
 	std::lock_guard<std::mutex> k(s_mx);
 	if (!s_ready) init(h), s_ready = true;
@@ -157,6 +158,7 @@ void menu_frame(int w, int h, float fps, const World* fight) // (the renderer's 
 		ImGui::TextDisabled("Saved when closed");
 	}
 	ImGui::End();
+	if (cfg.window_mode != oldMode) request_window_mode();
 	if (!open) menu_open(false);
 	ImGui::Render();
 	ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
