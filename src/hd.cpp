@@ -958,11 +958,11 @@ GLuint hd_render(const World& a, const World& b, float t, int ow, int oh, double
 	drift = fmod(drift + dt * std::max(h.cloud_speed, 0.f), 36000.);
 	target(t_smoke, aw, ah, { GL_RGBA16F });
 	bind_target(t_smoke);
-	if (town || !h.fog_smoke && clouds.empty() || fight && std::all_of(b.fog.begin(), b.fog.end(), [](uint8_t v) { return !v; })) { float none[4] = { 0, 0, 0, 1 }; glClearNamedFramebufferfv(t_smoke.fbo, GL_COLOR, 0, none); }
+	if (town || h.fog_smoke != 1 && clouds.empty() || fight && std::all_of(b.fog.begin(), b.fog.end(), [](uint8_t v) { return !v; })) { float none[4] = { 0, 0, 0, 1 }; glClearNamedFramebufferfv(t_smoke.fbo, GL_COLOR, 0, none); }
 	else {
 	set_common(p_smoke, sw, sh, aw, ah);
 	tex(p_smoke, 0, "u_depth", depth), tex(p_smoke, 1, "u_fog", t_fog), tex(p_smoke, 2, "u_noise", t_noise), tex(p_smoke, 3, "u_vol", t_vol);
-	glUniform4f(L(p_smoke, "u_cloud"), h.fog_smoke ? h.cloud_height : -1.f, h.cloud_light * (under ? .45f : 1.f), (float)drift, (float)(fno % 64));
+	glUniform4f(L(p_smoke, "u_cloud"), h.fog_smoke == 1 ? h.cloud_height : h.fog_smoke == 2 && !fight && !town ? -2.f : -1.f, h.cloud_light * (under ? .45f : 1.f), (float)drift, (float)(fno % 64));
 	glUniform4f(L(p_smoke, "u_eye"), s_eye.e.x, s_eye.e.y, s_eye.e.z, s_eye.y), glUniform4f(L(p_smoke, "u_pitch"), s_eye.s, s_eye.c, (float)s_mapw, (float)s_maph);
 	glUniform4f(L(p_smoke, "u_sunw"), sunw.x, sunw.y, sunw.z, power), glUniform3f(L(p_smoke, "u_sunc"), sunc.x, sunc.y, sunc.z), glUniform3f(L(p_smoke, "u_ambient"), ambient.x, ambient.y, ambient.z);
 	glUniform1f(L(p_smoke, "u_all"), all);
@@ -1012,7 +1012,8 @@ GLuint hd_render(const World& a, const World& b, float t, int ow, int oh, double
 	else glUniform3f(L(p_light, "u_hazecol"), .60f + .22f * warm, .68f - .04f * warm, .74f - .18f * warm);
 	glUniform4f(L(p_light, "u_eye"), s_eye.e.x, s_eye.e.y, s_eye.e.z, s_eye.y);
 	glUniform4f(L(p_light, "u_pitch"), s_eye.s, s_eye.c, (float)s_mapw, (float)s_maph);
-	glUniform4f(L(p_light, "u_cloud"), h.fog_smoke ? h.cloud_height : -1.f, h.cloud_light * (under ? .45f : 1.f), time, thing_height() / s_eye.c);
+	glUniform4f(L(p_light, "u_stars"), h.star_density, h.star_brightness, h.star_twinkle, h.star_motion);
+	glUniform4f(L(p_light, "u_cloud"), h.fog_smoke == 1 ? h.cloud_height : h.fog_smoke == 2 && !fight && !town ? -2.f : -1.f, h.cloud_light * (under ? .45f : 1.f), time, thing_height() / s_eye.c);
 	lights_to(p_light);
 	fs_pass();
 	glBindSampler(5, 0);
@@ -1065,7 +1066,7 @@ GLuint hd_render(const World& a, const World& b, float t, int ow, int oh, double
 	if (shafts) {
 		bind_target(t_shaft);
 		set_common(p_shaft, sw, sh, aw, ah);
-		tex(p_shaft, 0, "u_depth", depth), tex(p_shaft, 1, "u_shadow", t_shadow.depth), tex(p_shaft, 2, "u_lit", t_hdr.tex[0]), glUniform1f(L(p_shaft, "u_keep"), h.fog_smoke || fight || town);
+		tex(p_shaft, 0, "u_depth", depth), tex(p_shaft, 1, "u_shadow", t_shadow.depth), tex(p_shaft, 2, "u_lit", t_hdr.tex[0]), glUniform1f(L(p_shaft, "u_keep"), h.fog_smoke == 1 || fight || town);
 		glBindSampler(1, s_shadow_sampler);
 		glUniformMatrix4fv(L(p_shaft, "u_lmat"), 1, GL_FALSE, s_lview);
 		glUniform4f(L(p_shaft, "u_sun"), sun.x, sun.y, sun.z, h.shafts);
