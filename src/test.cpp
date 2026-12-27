@@ -161,7 +161,11 @@ static std::string command(char* line)
 		return WaitForSingleObject(s_shot_done, 5000) == WAIT_OBJECT_0 ? "ok" : "no frame";
 	}
 	if (o == "hd") { gfx_dump(a, atoi(b)); return hd_stats(); } // what the player sees: hd file [1: and the layers under it]
-	if (o == "set") return config_set(a, (float)atof(b)) ? "ok" : "no such setting";
+	if (o == "set") {
+		if (!config_set(a, (float)atof(b))) return "no such setting";
+		if (!strcmp(a, "window_mode")) request_window_mode();
+		return "ok";
+	}
 	if (o == "bare") { g_bare = atoi(a); return "ok"; }
 	if (o == "rec") { gfx_record(a, atoi(b), (float)atof(c)); return "ok"; }
 	if (o == "clock") return std::to_string(test_skip(atof(a)));

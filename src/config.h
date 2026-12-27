@@ -1,6 +1,7 @@
 // Settings: h3hd.ini (menu.cpp reads, writes and shows them).
 #pragma once
 struct Config {
+	int window_mode = 0;
 	int on = 1;               // off: the game's own picture
 	int vsync = 0;
 	int ui_text = 0;
