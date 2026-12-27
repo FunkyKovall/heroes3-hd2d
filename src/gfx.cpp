@@ -1,5 +1,6 @@
 #include <thread>
 #include "gfx.h"
+#include "scene_shaders.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -103,8 +104,9 @@ static const char* PRESENT_VS = R"(#version 460 core
 out vec2 v_uv;
 void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); v_uv = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }
 )";
-static const char* PRESENT_FS = R"(#version 460 core
+static const char* PRESENT_UI = R"(#version 460 core
 in vec2 v_uv;
+uniform bool u_text;
 layout(binding = 0) uniform sampler2D u_ui;
 layout(binding = 2) uniform sampler2D u_world;
 uniform vec4 u_p;    // interface size, has the map, bare
@@ -116,6 +118,9 @@ vec4 texel(ivec2 p) // premultiplied
 	if (u_p.z > 0.5 && c.g == 0.0 && c.r == c.b && c.r > 0.0) return vec4(0.0, 0.0, 0.0, 1.0 - c.r); // the key; darker: a shadow over it
 	return vec4(c, 1.0);
 }
+#define ART(p) texel(p)
+)";
+static const char* PRESENT_FS = R"(
 void main()
 {
 	vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y), m = (uv - u_rect.xy) / u_rect.zw;
@@ -128,6 +133,12 @@ void main()
 	f = clamp((f - 0.5) * s + 0.5, 0.0, 1.0);
 	ivec2 b = ivec2(floor(q));
 	vec4 c = mix(mix(texel(b), texel(b + ivec2(1, 0)), f.x), mix(texel(b + ivec2(0, 1)), texel(b + ivec2(1, 1)), f.x), f.y);
+	// Game text is already baked into the interface. Reconstruct diagonals only on opaque UI,
+	// retaining the original key colour coverage along the 3D viewport and dialog shadows.
+	if (u_text && c.a > 0.999 && min(s.x, s.y) > 1.01) {
+		vec4 detail = enlarge(q + 0.5);
+		if (detail.a > 0.999) c.rgb = mix(c.rgb, detail.rgb, 0.8);
+	}
 	o = vec4(w * (1.0 - c.a) + c.rgb, 1.0);
 }
 )";
@@ -215,7 +226,7 @@ static DWORD WINAPI render_thread(void*)
 	if (!create_context()) return 0;
 	glClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE);
 	glCreateVertexArrays(1, &s_vao);
-	s_present = gl_program("present", { { GL_VERTEX_SHADER, PRESENT_VS }, { GL_FRAGMENT_SHADER, PRESENT_FS } });
+	s_present = gl_program("present", { { GL_VERTEX_SHADER, PRESENT_VS }, { GL_FRAGMENT_SHADER, std::string(PRESENT_UI) + ENLARGE + PRESENT_FS } });
 	hd_init();
 	int fixed_w = 0, fixed_h = 0;
 	if (const char* e = getenv("H3HD_SIZE")) sscanf(e, "%dx%d", &fixed_w, &fixed_h);
@@ -262,6 +273,8 @@ static DWORD WINAPI render_thread(void*)
 		glViewport(0, 0, w, h);
 		glDisable(GL_DEPTH_TEST), glDisable(GL_BLEND);
 		glUseProgram(s_present);
+		glUniform1i(L(s_present, "u_text"), cfg.ui_text);
+		glUniform1f(L(s_present, "u_crisp"), 0.45f);
 		glUniform4f(L(s_present, "u_p"), s_uiw, s_uih, show, show && g_bare);
 		if (show) glUniform4f(L(s_present, "u_rect"), (float)b->rx / s_uiw, (float)b->ry / s_uih, (float)b->rw / s_uiw, (float)b->rh / s_uih);
 		glBindTextureUnit(0, s_ui), glBindTextureUnit(2, world);

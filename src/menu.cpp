@@ -10,6 +10,8 @@
 bool g_menu;
 static std::mutex s_mx;
 static bool s_ready;
+static ImFont* s_numbers;
+static int s_text;
 static float s_ui = 1;
 static POINT s_mouse;
 
@@ -51,27 +53,39 @@ void menu_open(bool on)
 	g_menu = on;
 }
 
-static void init(int h)
+static void fonts(float scale)
 {
-	ImGui::CreateContext();
 	ImGuiIO& io = ImGui::GetIO();
-	io.IniFilename = nullptr;
-	io.BackendFlags |= ImGuiBackendFlags_HasMouseCursors;
-	s_ui = std::clamp(h / 1080.f, 1.f, 4.f);
-	char font[MAX_PATH];
-	GetWindowsDirectoryA(font, MAX_PATH);
-	strcat_s(font, "\\Fonts\\segoeui.ttf");
-	if (GetFileAttributesA(font) == INVALID_FILE_ATTRIBUTES || !io.Fonts->AddFontFromFileTTF(font, 18 * s_ui)) {
-		ImFontConfig fc;
+	if (s_ready) {
+		ImGui_ImplOpenGL3_DestroyFontsTexture();
+		io.Fonts->Clear();
+	}
+	s_ui = scale;
+	s_text = cfg.ui_text;
+	char windows[MAX_PATH];
+	GetWindowsDirectoryA(windows, MAX_PATH);
+	const std::string dir = std::string(windows) + "\\Fonts\\";
+	ImFontConfig fc;
+	if (s_text) fc.OversampleV = 2, fc.RasterizerMultiply = 1.07f;
+	auto load = [&](const char* name, float pixels, const ImWchar* range = nullptr) -> ImFont* {
+		const std::string path = dir + name;
+		if (GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES) return nullptr;
+		return io.Fonts->AddFontFromFileTTF(path.c_str(), roundf(pixels * s_ui), &fc, range);
+	};
+	static const ImWchar latin[] = { 32, 0x17f, 0 };
+	if (!load("segoeui.ttf", s_text ? 19.f : 18.f, latin)) {
 		fc.SizePixels = 13 * s_ui;
 		io.Fonts->AddFontDefault(&fc);
 	}
-	ImGui::StyleColorsDark();
+	static const ImWchar digits[] = { '0', '9', 0 };
+	s_numbers = s_text ? load("seguisb.ttf", 28, digits) : nullptr;
 	ImGuiStyle& st = ImGui::GetStyle();
+	st = ImGuiStyle();
+	ImGui::StyleColorsDark();
 	st.WindowRounding = st.FrameRounding = st.GrabRounding = st.TabRounding = 4;
 	st.Colors[ImGuiCol_WindowBg].w = .94f;
 	st.ScaleAllSizes(s_ui);
-	ImGui_ImplOpenGL3_Init("#version 460 core");
+	if (s_ready) ImGui_ImplOpenGL3_CreateFontsTexture();
 }
 
 static void labels(const World& f, int w, int h)
@@ -81,10 +95,12 @@ static void labels(const World& f, int w, int h)
 	for (const Label& l : f.battle->labels) {
 		float u, v, far_;
 		if (!camera_project(c, l.x, l.y, 0, u, v, far_)) continue;
-		const float size = std::clamp(15.f * h / 996 * c.dist / far_, 11.f, 60.f), X = floorf(u * w), Y = floorf(v * h);
+		const float size = s_text ? roundf(std::clamp(17.f * h / 996 * c.dist / far_, 13.f, 64.f)) : std::clamp(15.f * h / 996 * c.dist / far_, 11.f, 60.f);
+		const float X = floorf(u * w), Y = floorf(v * h);
 		char t[16];
 		sprintf_s(t, "%d", l.n);
-		const ImVec2 e = ImGui::GetFont()->CalcTextSizeA(size, 1e9f, 0, t);
+		ImFont* font = s_numbers ? s_numbers : ImGui::GetFont();
+		const ImVec2 e = font->CalcTextSizeA(size, 1e9f, 0, t);
 		const float a = std::max(floorf(e.x / 2 + size * .4f), size * .95f), b = floorf(size * .56f), k = std::max(size / 14, 1.f);
 		bool seen = true;
 		for (int i = 0; i < 4 && seen; i++) seen = picture_is_map((X + (i & 1 ? a : -a)) / w, (Y + (i & 2 ? b : -b)) / h);
@@ -94,8 +110,8 @@ static void labels(const World& f, int w, int h)
 		d->AddRectFilledMultiColor(ImVec2(X - a, Y - b), ImVec2(X + a, Y + b), col, col, (col >> 1 & 0x7f7f7f) | 0xe0000000, (col >> 1 & 0x7f7f7f) | 0xe0000000);
 		d->AddRect(ImVec2(X - a, Y - b), ImVec2(X + a, Y + b), IM_COL32(236, 214, 140, 230), 2 * k, 0, k);
 		d->AddRectFilled(ImVec2(X - a, Y + b + k), ImVec2(X - a + 2 * a * l.hp, Y + b + 3 * k), l.hp > .5f ? IM_COL32(110, 220, 70, 255) : l.hp > .25f ? IM_COL32(235, 190, 50, 255) : IM_COL32(230, 70, 50, 255));
-		d->AddText(nullptr, size, ImVec2(floorf(X - e.x / 2) + k, floorf(Y - e.y / 2) + k), IM_COL32(0, 0, 0, 200), t);
-		d->AddText(nullptr, size, ImVec2(floorf(X - e.x / 2), floorf(Y - e.y / 2)), IM_COL32(255, 252, 240, 255), t);
+		d->AddText(font, size, ImVec2(floorf(X - e.x / 2) + k, floorf(Y - e.y / 2) + k), IM_COL32(0, 0, 0, 200), t);
+		d->AddText(font, size, ImVec2(floorf(X - e.x / 2), floorf(Y - e.y / 2)), IM_COL32(255, 252, 240, 255), t);
 	}
 }
 
@@ -103,7 +119,16 @@ void menu_frame(int w, int h, float fps, const World* fight) // (the renderer's 
 {
 	if (!g_menu && !(fight && !fight->battle->labels.empty())) return;
 	std::lock_guard<std::mutex> k(s_mx);
-	if (!s_ready) init(h), s_ready = true;
+	const float scale = std::clamp(h / 1080.f, 1.f, 4.f);
+	const bool resize = !s_ready || scale != s_ui || s_text != cfg.ui_text;
+	if (!s_ready) {
+		ImGui::CreateContext();
+		ImGui::GetIO().IniFilename = nullptr;
+		ImGui::GetIO().BackendFlags |= ImGuiBackendFlags_HasMouseCursors;
+		fonts(scale);
+		ImGui_ImplOpenGL3_Init("#version 460 core");
+		s_ready = true;
+	} else if (resize) fonts(scale);
 	ImGuiIO& io = ImGui::GetIO();
 	io.DisplaySize = ImVec2((float)w, (float)h);
 	static LARGE_INTEGER last;
