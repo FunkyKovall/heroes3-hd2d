@@ -1,2 +1,2 @@
-#define V_NUM 0,1,10,0
-#define V_TEXT "0.1.10"
+#define V_NUM 0,1,11,0
+#define V_TEXT "0.1.11"
