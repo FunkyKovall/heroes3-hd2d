@@ -10,7 +10,7 @@ map object is still the picture its artists painted.**
 
 <p align="center">
   <b><a href="https://github.com/flamacore/heroes3-hd2d/releases/latest/download/heroes3-hd2d-setup.exe">⬇ Download the installer</a></b><br>
-  <sub>One small file. It finds your game, and takes everything out again if you change your mind.</sub>
+  <sub>One small file. It finds your game, and takes everything out again if you change your mind.<br>On Linux, a Mac or Android? See <a href="#heroes3d-the-version-for-vcmi">Heroes3D, the version for VCMI</a>.</sub>
 </p>
 
 ## ❤️ Thank you, HotA Crew
@@ -116,6 +116,20 @@ New in version 0.1.8: it works with the original game too, without any add-on. A
 <sub>The town, battle and siege pairs, the volcano, the Complete and the Wake of Gods pictures use the standard settings, with DLSS except for Wake of Gods. The
 Bulwark clip and the smoke over the unexplored show the paler standard settings of version 0.1.6. Everything else was filmed in play at 2560×1440, with light
 settings close to today's standard ones, ray tracing and DLAA. The unofficial DLSS 5 model is off in every picture on this page.</sub>
+
+## Heroes3D, the version for VCMI
+
+[VCMI](https://vcmi.eu) is the open-source engine that plays _Heroes III_ on Windows, Linux, Mac and Android.
+**[Heroes3D](https://github.com/flamacore/Heroes3D/tree/3d-graphics)** brings this renderer to it: the adventure map, the battles and the sieges in 3D. It is off
+until you switch it on in VCMI's settings, and you can go back to the original picture at any time.
+
+- ✅ **Tried on** Windows, Linux, a Mac with Apple silicon and an Android phone.
+- ❌ **Not on iPhone and iPad.** Apple stopped at OpenGL ES 3.0 there and the renderer needs 3.2, so it would have to be rewritten for Apple's Metal.
+- 🏘️ **What this version has and Heroes3D doesn't:** towns in 3D, ray tracing, DLSS and FSR. Its towns are the original pictures.
+- 🚧 **There is no download yet**, only the source code. I want to offer it to the VCMI team; whether it becomes a part of VCMI is up to them.
+
+<sub>Heroes3D is an unofficial fork. The engine is the work of the [VCMI team](https://github.com/vcmi/vcmi): thank you! Please bring bugs of the 3D graphics
+[here](https://github.com/flamacore/heroes3-hd2d/issues), not to them.</sub>
 
 ---
 
