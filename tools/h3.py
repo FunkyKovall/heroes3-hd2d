@@ -17,7 +17,7 @@ def start(env={}):
     for f in (os.environ.get('H3_DLL',r'build\test\ddraw.dll'),r'helper\bin\h3rt.exe',r'helper\bin\h3rt_nvngx.dll_forwarder.dll'): # (the last game and its helper may still be closing)
         for t in range(50):
             if not os.path.exists(ROOT+'\\'+f): break
-            try: shutil.copy(ROOT+'\\'+f,(MOD+r'\EraPlugins\heroes3-hd2d.dll' if f.endswith('ddraw.dll') else MOD) if MOD else RUN); break
+            try: shutil.copy(ROOT+'\\'+f,(MOD+r'\EraPlugins\Heroes3D.dll' if f.endswith('ddraw.dll') else MOD) if MOD else RUN); break
             except PermissionError: time.sleep(.1)
         else: raise SystemExit(f+' is in use')
     e=dict(os.environ,H3HD_TEST=NAME,**env); e['__COMPAT_LAYER']='RunAsInvoker'

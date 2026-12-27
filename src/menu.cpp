@@ -145,9 +145,14 @@ void menu_frame(int w, int h, float fps, const World* fight) // (the renderer's 
 	if (!g_menu) { ImGui::Render(), ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData()); return; }
 	ImGui::SetNextWindowPos(ImVec2(w * .5f, h * .5f), ImGuiCond_Appearing, ImVec2(.5f, .5f));
 	bool open = true;
-	if (ImGui::Begin("Heroes III HD-2D", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize)) {
+	if (ImGui::Begin("Heroes3D", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize)) {
 		ImGui::TextDisabled("%.0f fps   Ctrl+O or Esc closes   Ctrl+Shift+O: HD on/off   Ctrl+Shift+F: fog of war   F4: full screen", fps);
 		ImGui::TextDisabled("%s", rt_status());
+		if (const int which = rt_offer()) {
+			if (ImGui::Button(which == 1 ? "Get NVIDIA DLSS (56 MB)" : "Get AMD FSR (55 MB)")) rt_get(which);
+			ImGui::SameLine();
+			ImGui::TextDisabled(which == 1 ? "Sharper and faster. Once, from NVIDIA's GitHub page, under NVIDIA's licence" : "Faster. Once, from AMD's GitHub page, under AMD's licence");
+		}
 		ImGui::PushItemWidth(320 * s_ui);
 		if (ImGui::BeginTabBar("tabs")) {
 			bool tab = false;

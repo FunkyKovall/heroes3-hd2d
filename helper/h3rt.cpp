@@ -29,6 +29,7 @@
 #include "ffx_upscale.h" // AMD FSR SDK (headers only: its DLLs are loaded when they are there)
 #include "dx12/ffx_api_dx12.h"
 #include "h3rt_shared.h"
+#include "fetch.h"
 #include "rt_trace.h" // rt.hlsl compiled by build.bat (dxc)
 #pragma comment(lib, "d3d12.lib")
 #pragma comment(lib, "dxgi.lib")
@@ -203,9 +204,27 @@ static NVSDK_NGX_Parameter *ngxCaps, *ngxParams;
 static NVSDK_NGX_Handle* dlss;
 static bool dlssAvail, dlssFresh;
 
+// The makers' files: next to h3rt.exe, in the game's folder, or where the menu's button saves them. That is the game's
+// folder too, but as a mod of ERA its Runtime folder: an update of the mod empties the mod's own.
+static std::wstring game_dir, web_dir;
+static void find_dirs()
+{
+	wchar_t d[MAX_PATH] = L"";
+	GetCurrentDirectoryW(MAX_PATH, d);
+	game_dir = d;
+	const bool mod = GetFileAttributesW((game_dir + L"\\h3rt.exe").c_str()) == INVALID_FILE_ATTRIBUTES;
+	web_dir = mod ? game_dir + L"\\Runtime\\Heroes3D" : game_dir;
+	std::wstring path(32767, 0);
+	path.resize(GetEnvironmentVariableW(L"PATH", &path[0], 32767));
+	SetEnvironmentVariableW(L"PATH", (web_dir + L";" + game_dir + L";" + path).c_str()); // (AMD's loader looks for its other half by itself)
+}
+
 static void ngx_init()
 {
-	NVSDK_NGX_Result r = NVSDK_NGX_D3D12_Init_with_ProjectID("56242d80-8b5b-44be-942f-75ad80290d73", NVSDK_NGX_ENGINE_TYPE_CUSTOM, "1.0", L".", dev.Get());
+	const wchar_t* dirs[] = { web_dir.c_str(), game_dir.c_str() };
+	NVSDK_NGX_FeatureCommonInfo look{};
+	look.PathListInfo.Path = dirs, look.PathListInfo.Length = 2;
+	NVSDK_NGX_Result r = NVSDK_NGX_D3D12_Init_with_ProjectID("56242d80-8b5b-44be-942f-75ad80290d73", NVSDK_NGX_ENGINE_TYPE_CUSTOM, "1.0", L".", dev.Get(), &look);
 	if (NVSDK_NGX_FAILED(r)) {
 		logf("NGX init failed (%08x)\n", (unsigned)r);
 		return;
@@ -217,7 +236,7 @@ static void ngx_init()
 	}
 	NVSDK_NGX_D3D12_AllocateParameters(&ngxParams);
 	dlssAvail = avail && ngxParams;
-	logf("DLSS Super Resolution: %s%s\n", dlssAvail ? "available" : "NOT available (nvngx_dlss.dll next to h3rt.exe?)", needDriver ? ", driver update needed" : "");
+	logf("DLSS Super Resolution: %s%s\n", dlssAvail ? "available" : "NOT available (no nvngx_dlss.dll, or not an RTX card)", needDriver ? ", driver update needed" : "");
 }
 
 static void dlss_release()
@@ -285,7 +304,7 @@ static void fsr_init()
 	g.fpMessage = [](uint32_t, const wchar_t* m) { logf("FSR: %ls\n", m); };
 	if (auto configure = (PfnFfxConfigure)GetProcAddress(m, "ffxConfigure"))
 		configure(nullptr, &g.header);
-	logf("AMD FSR: %s\n", fsrAvail ? "available" : "NOT available (amd_fidelityfx_upscaler_dx12.dll next to h3rt.exe?)");
+	logf("AMD FSR: %s\n", fsrAvail ? "available" : "NOT available (no amd_fidelityfx_upscaler_dx12.dll?)");
 }
 
 static void fsr_release()
@@ -445,7 +464,7 @@ static bool nr_load()
 	if (!ngxCaps || !SearchPathW(nullptr, L"nvngx_dlssnr.dll", nullptr, MAX_PATH, model, nullptr)) {
 		static bool said;
 		if (!said)
-			note(ngxCaps ? "DLSS 5 off: put nvngx_dlssnr.dll next to h3rt.exe" : "DLSS 5 off: NGX is unavailable"), said = true;
+			note(ngxCaps ? "DLSS 5 off: nvngx_dlssnr.dll is missing (see the readme)" : "DLSS 5 off: NGX is unavailable"), said = true;
 		return false;
 	}
 	nr.tried = true;
@@ -942,6 +961,66 @@ static void frame(uint32_t n)
 	alloc_done[a] = 2ull * n;
 }
 
+// ---------------------------------------------------------------- the button in the menu: DLSS or FSR from its maker
+static std::string get_error; // "": they are there
+static DWORD WINAPI get_files(LPVOID which)
+{
+	const bool amd = which == (LPVOID)2;
+	const char* maker = amd ? "AMD" : "NVIDIA";
+	const char* from = getenv("H3RT_GET"); // tests: a server of their own
+	if (web_dir != game_dir) CreateDirectoryW((game_dir + L"\\Runtime").c_str(), nullptr), CreateDirectoryW(web_dir.c_str(), nullptr);
+	get_error.clear();
+	for (const WebFile& f : amd ? std::vector<WebFile>(FSR, FSR + 2) : std::vector<WebFile>{ DLSS }) {
+		const std::wstring to = web_dir + L"\\" + f.name;
+		std::string x;
+		if (read(to, x) && sha(x) == f.sha) continue;
+		x.clear();
+		if (!fetch(from ? std::wstring(from, from + strlen(from)) + f.name : f.url, x)) get_error = std::string("The download from ") + maker + "'s GitHub page failed. Try again, or see the readme to do it by hand";
+		else if (sha(x) != f.sha) get_error = std::string("The file from ") + maker + "'s GitHub page is not the expected one: thrown away";
+		else if (!write(to, x.data(), x.size())) get_error = "The files can't be saved in the game's folder (Windows error " + std::to_string(GetLastError()) + ")";
+		if (!get_error.empty()) break;
+	}
+	return 0;
+}
+
+static void say_ready() // what works, for the game
+{
+	status(H3RT_OK_DEVICE | (dlssAvail ? H3RT_OK_DLSS : 0) | (fsrAvail ? H3RT_OK_FSR : 0) | (rtAvail ? H3RT_OK_RT : 0),
+		dlssAvail ? "DLSS ready" : fsrAvail ? fsrSaid : rtAvail ? "Ray tracing ready. No DLSS or FSR yet" : "No ray tracing on this card, and no DLSS or FSR yet");
+}
+
+static void get_step() // once per round of the main loop
+{
+	static HANDLE t;
+	const uint32_t which = sh->get;
+	if (!which) return;
+	const char* name = which == 2 ? "AMD FSR" : "NVIDIA DLSS";
+	if (!t) {
+		s_part = -1;
+		t = CreateThread(nullptr, 0, get_files, (LPVOID)(uintptr_t)which, 0, nullptr);
+		note("Getting %s ...", name);
+	}
+	if (t && WaitForSingleObject(t, 0) == WAIT_TIMEOUT) {
+		if (s_part >= 0) sprintf_s(sh->message, "Getting %s: %ld %%", name, s_part);
+		return;
+	}
+	if (t) CloseHandle(t), t = nullptr;
+	if (!get_error.empty()) note("%s", get_error.c_str());
+	else if (which == 1 && nr.ok) note("NVIDIA DLSS is here. It runs from the next start of the game"); // (DLSS 5 holds on to NGX)
+	else {
+		if (which == 2) fsr_init();
+		else {
+			gpu_flush();
+			NVSDK_NGX_D3D12_Shutdown1(dev.Get());
+			ngxCaps = ngxParams = nullptr;
+			ngx_init();
+		}
+		say_ready();
+		if (!(which == 2 ? fsrAvail : dlssAvail)) note("%s is here, but it doesn't run on this card or driver", name);
+	}
+	sh->get = 0;
+}
+
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 {
 	int argc;
@@ -972,6 +1051,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 	swprintf_s(name, L"Local\\H3RT_%u_ack", pid);
 	HANDLE ack = OpenEventW(EVENT_MODIFY_STATE, FALSE, name);
 
+	find_dirs();
 	init_device();
 	if (getenv("H3RT_SYNCLOG")) // diagnostics: the shared fence and the request counters, every 100 ms
 		CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
@@ -985,8 +1065,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 	ngx_init();
 	fsr_init();
 	rt_init();
-	status(H3RT_OK_DEVICE | (dlssAvail ? H3RT_OK_DLSS : 0) | (fsrAvail ? H3RT_OK_FSR : 0) | (rtAvail ? H3RT_OK_RT : 0),
-		dlssAvail ? "DLSS ready" : fsrAvail ? fsrSaid : "No upscaler: put nvngx_dlss.dll (NVIDIA) or AMD's two amd_fidelityfx DLLs next to h3rt.exe");
+	say_ready();
 
 	uint32_t last = sh->submitted;
 	HANDLE waits[2] = { go, game };
@@ -994,7 +1073,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 		const DWORD w = WaitForMultipleObjects(2, waits, FALSE, 500);
 		if (w == WAIT_OBJECT_0 + 1 || sh->quit)
 			break;
-		if (sh->req_gen != sh->ready_gen && sh->req_w && sh->req_h)
+		get_step();
+		if (sh->req_gen != sh->ready_gen && sh->req_w && sh->req_h && (dlssAvail || fsrAvail || rtAvail)) // (else only the button in the menu needs us)
 			make_images();
 		const uint32_t n = sh->submitted;
 		if (n != last && fence) {

@@ -10,7 +10,7 @@ import hashlib, json, os, re, shutil, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ERA = os.path.join(os.path.dirname(ROOT), 'Heroes3-HD-ERA') # next to this one
 REPO, ERA_REPO = 'flamacore/heroes3-hd2d', 'flamacore/heroes3-hd2d-era'
-MOD = {'build/ddraw.dll': 'EraPlugins/heroes3-hd2d.dll', 'helper/bin/h3rt.exe': 'h3rt.exe', 'helper/bin/h3rt_nvngx.dll_forwarder.dll': 'h3rt_nvngx.dll_forwarder.dll'}
+MOD = {'build/ddraw.dll': 'EraPlugins/Heroes3D.dll', 'helper/bin/h3rt.exe': 'h3rt.exe', 'helper/bin/h3rt_nvngx.dll_forwarder.dll': 'h3rt_nvngx.dll_forwarder.dll'}
 LICENCES = ['LICENSE', 'vendor/include/imgui/LICENSE.txt', 'vendor/include/GL/LICENSE.txt', 'vendor/include/stb/LICENSE.txt']
 ASSETS = ['dist/heroes3-hd2d-setup.exe', 'dist/heroes3-hd2d-manual.zip']
 
@@ -53,7 +53,7 @@ def publish(notes):
     run('gh', 'repo', 'view', ERA_REPO) # (there before anything goes out)
     check()
     run('git', 'push', 'origin', 'main')
-    run('gh', 'release', 'create', 'v' + VERSION, *ASSETS, '-R', REPO, '--latest', '--target', run('git', 'rev-parse', 'HEAD'), '--title', 'Heroes III HD-2D ' + VERSION, '--notes-file', notes)
+    run('gh', 'release', 'create', 'v' + VERSION, *ASSETS, '-R', REPO, '--latest', '--target', run('git', 'rev-parse', 'HEAD'), '--title', 'Heroes3D ' + VERSION, '--notes-file', notes)
     up = {a['name']: a['digest'] for a in json.loads(run('gh', 'release', 'view', 'v' + VERSION, '-R', REPO, '--json', 'assets'))['assets']}
     for a in ASSETS: assert up[os.path.basename(a)] == 'sha256:' + hashlib.sha256(rd(path(a))).hexdigest(), a + ' arrived differently'
     run('git', 'add', '-A', cwd=ERA)

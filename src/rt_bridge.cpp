@@ -9,6 +9,7 @@ static HANDLE s_map, s_go, s_ack, s_proc;
 static bool s_dead;
 static std::string s_status = "Off";
 static uint32_t s_frame;
+static int s_asked; // the last rt_get
 
 enum { OUTPUTS = H3RT_IMAGES - H3RT_INPUTS };
 static struct { // the imported images of one generation
@@ -21,10 +22,22 @@ static struct { // the imported images of one generation
 const char* rt_status()
 {
 	if (s_sh && !s_dead && s_sh->message[0]) s_status = s_sh->message;
-	if (s_sh && !s_dead && s_sh->status && cfg.dlss && cfg.upscaler && !rt_dlss(cfg.upscaler)) // the player's choice isn't what runs
-		return cfg.upscaler == 2 ? "AMD FSR can't run: it needs AMD's two amd_fidelityfx DLLs next to h3rt.exe"
-			: "NVIDIA DLSS can't run: it needs an RTX card and nvngx_dlss.dll next to h3rt.exe";
+	if (s_sh && !s_dead && s_sh->status && cfg.dlss && cfg.upscaler && !rt_dlss(cfg.upscaler) && s_asked != cfg.upscaler) // the player's choice isn't what runs
+		return rt_offer() == 2 ? "AMD FSR can't run yet: its files are missing" : rt_offer() == 1 ? "NVIDIA DLSS can't run yet: its file is missing"
+			: cfg.upscaler == 2 ? "AMD FSR can't run here" : "NVIDIA DLSS can't run here: it needs an RTX card";
 	return s_status.c_str();
+}
+int rt_offer()
+{
+	if (!s_sh || s_dead || !s_sh->status || s_sh->get) return 0;
+	static const bool rtx = strstr((const char*)glGetString(GL_RENDERER), "RTX"), intel = strstr((const char*)glGetString(GL_VENDOR), "Intel"); // (Intel's OpenGL refuses the helper's pictures)
+	const int which = cfg.upscaler ? cfg.upscaler : rtx ? 1 : 2;
+	return intel || (which == 1 && !rtx) || rt_dlss(which) ? 0 : which;
+}
+void rt_get(int which)
+{
+	s_asked = which, s_sh->get = which;
+	SetEvent(s_go);
 }
 int rt_dlss(int want)
 {
@@ -209,10 +222,6 @@ bool rt_ready(int w, int h, int ow, int oh, int fw, int fh)
 		return false;
 	}
 	if (s_sh->ready_gen != s_sh->req_gen) return false;
-	if (!(s_sh->status & (H3RT_OK_DLSS | H3RT_OK_FSR | H3RT_OK_RT))) {
-		die("Off: neither DirectX ray tracing nor DLSS nor FSR here");
-		return false;
-	}
 	return s_img.gen == s_sh->ready_gen || import_images();
 }
 

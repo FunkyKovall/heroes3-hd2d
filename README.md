@@ -1,4 +1,4 @@
-# Heroes III HD-2D
+# Heroes3D
 
 **A modern renderer for _Heroes of Might and Magic III_, for _Complete_, _Horn of the Abyss_ and _Wake of Gods_: the adventure map, the battles and
 every town as living 3D scenes, with sunlight, real shadows, moving water, ray tracing and DLSS. Every creature, hero, town and
@@ -10,7 +10,7 @@ map object is still the picture its artists painted.**
 
 <p align="center">
   <b><a href="https://github.com/flamacore/heroes3-hd2d/releases/latest/download/heroes3-hd2d-setup.exe">⬇ Download the installer</a></b><br>
-  <sub>One small file. It finds your game, and takes everything out again if you change your mind.<br><b>Wake of Gods (ERA)?</b> There it is <a href="https://github.com/flamacore/heroes3-hd2d-era">a mod for the Mod Browser</a>.<br>On Linux, a Mac or Android? See <a href="#heroes3d-the-version-for-vcmi">Heroes3D, the version for VCMI</a>.</sub>
+  <sub>One small file. It finds your game, and takes everything out again if you change your mind.<br><b>Wake of Gods (ERA)?</b> There it is <a href="https://github.com/flamacore/heroes3-hd2d-era">a mod for the Mod Browser</a>.<br>On Linux, a Mac or Android? See <a href="#heroes3d-for-vcmi">Heroes3D for VCMI</a>.</sub>
 </p>
 
 ## ❤️ Thank you, HotA Crew
@@ -34,7 +34,7 @@ updates. Since version 0.1.7 this renderer works with it too.
 
 - ⚔️ **Get Wake of Gods with ERA:** [GitHub](https://github.com/ERA-Projects/era-project-eng/releases) · [Discord](https://discord.gg/bvfJGZe)
 
-<sub>This is an independent fan project. It is not made, endorsed or supported by the HotA Crew, the WoG and ERA teams or HD Mod's author, so please bring its bugs
+<sub>Until version 0.1.12 its name was Heroes III HD-2D. This is an independent fan project. It is not made, endorsed or supported by the HotA Crew, the WoG and ERA teams or HD Mod's author, so please bring its bugs
 [here](https://github.com/flamacore/heroes3-hd2d/issues), not to them. None of their files are in this repository or its downloads. The HotA Crew
 doesn't take donations: the Sponsor button on this page is for this renderer only.</sub>
 
@@ -62,8 +62,8 @@ finished picture, as in any other game.
   evening comes, and the windows light up.
 - 🌙 **Day and night as you like:** the sun moves with the days of the week. Pull it down to 0, and only fires, lamps and magic light the world.
 - 💡 **Ray tracing (optional, DXR 1.1):** traced shadows, ambient occlusion, bounced light and reflections in the water.
-- 🟩 **NVIDIA DLSS (optional):** DLAA and upscaling. The installer can fetch it for you.
-- 🟥 **AMD FSR (optional):** the same for other cards: FSR 4 on RX 6000 and later, FSR 3.1 on the rest. For now you put AMD's two DLLs in yourself (below).
+- 🟩 **NVIDIA DLSS (optional):** DLAA and upscaling. The installer or a button in the settings gets it for you.
+- 🟥 **AMD FSR (optional):** the same for other cards: FSR 4 on RX 6000 and later, FSR 3.1 on the rest. A button in the settings gets it for you.
 - 🎚️ **Live settings (Ctrl+O)**, and **Ctrl+Shift+O** switches between the old and the new picture at any time.
 
 ### Before & after
@@ -118,18 +118,18 @@ New in version 0.1.8: it works with the original game too, without any add-on. A
 Bulwark clip and the smoke over the unexplored show the paler standard settings of version 0.1.6. Everything else was filmed in play at 2560×1440, with light
 settings close to today's standard ones, ray tracing and DLAA. The unofficial DLSS 5 model is off in every picture on this page.</sub>
 
-## Heroes3D, the version for VCMI
+## Heroes3D for VCMI
 
 [VCMI](https://vcmi.eu) is the open-source engine that plays _Heroes III_ on Windows, Linux, Mac and Android.
-**[Heroes3D](https://github.com/flamacore/Heroes3D/tree/3d-graphics)** brings this renderer to it: the adventure map, the battles and the sieges in 3D. It is off
+**[Heroes3D for VCMI](https://github.com/flamacore/Heroes3D/tree/3d-graphics)** brings this renderer to it: the adventure map, the battles and the sieges in 3D. It is off
 until you switch it on in VCMI's settings, and you can go back to the original picture at any time.
 
 - ✅ **Tried on** Windows, Linux, a Mac with Apple silicon and an Android phone.
 - ❌ **Not on iPhone and iPad.** Apple stopped at OpenGL ES 3.0 there and the renderer needs 3.2, so it would have to be rewritten for Apple's Metal.
-- 🏘️ **What this version has and Heroes3D doesn't:** towns in 3D, ray tracing, DLSS and FSR. Its towns are the original pictures.
+- 🏘️ **What the version on this page has and the one for VCMI doesn't:** towns in 3D, ray tracing, DLSS and FSR. Its towns are the original pictures.
 - 🚧 **There is no download yet**, only the source code. I want to offer it to the VCMI team; whether it becomes a part of VCMI is up to them.
 
-<sub>Heroes3D is an unofficial fork. The engine is the work of the [VCMI team](https://github.com/vcmi/vcmi): thank you! Please bring bugs of the 3D graphics
+<sub>It is an unofficial fork. The engine is the work of the [VCMI team](https://github.com/vcmi/vcmi): thank you! Please bring bugs of the 3D graphics
 [here](https://github.com/flamacore/heroes3-hd2d/issues), not to them.</sub>
 
 ---
@@ -163,11 +163,11 @@ are not touched.
 For the [ERA package](https://github.com/ERA-Projects/era-project-eng) it is a mod, which the launcher keeps up to date:
 
 1. If you used our installer in this game before, run it again and click *Remove*.
-2. In the Heroes Launcher, open **ERA > Mod Browser**, install **Heroes III HD-2D** and switch it on in the *Mod Manager*. By hand: download
+2. In the Heroes Launcher, open **ERA > Mod Browser**, install **Heroes3D** and switch it on in the *Mod Manager*. By hand: download
    [heroes3-hd2d-era](https://github.com/flamacore/heroes3-hd2d-era) as a zip and unpack it as `Mods\Heroes3D`.
 3. Start `HD_Launcher.exe` in the game folder and choose **32-bit DirectDraw** as the graphics mode.
 
-DLSS or FSR files go into the mod's own folder, next to `h3rt.exe`.
+**DLSS and FSR:** press **Ctrl+O** in the game and click the button at the top. The files are kept in `Runtime\Heroes3D`, so an update of the mod doesn't remove them.
 
 ## Requirements
 
@@ -218,19 +218,25 @@ Don't like one of them in 3D? *Battles in 3D* and *Towns in 3D* turn off separat
 first, then lower *3D resolution* or pick a faster DLSS mode.
 
 <details>
-<summary><b>AMD FSR</b></summary>
+<summary><b>DLSS and FSR</b></summary>
 
-Put `amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll` from the
-[AMD FSR SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) (`Kits/FidelityFX/signedbin`, version 2.4) next to `h3rt.exe`: in the game folder, or for ERA in the mod's folder. They aren't
-included. *Upscaler* under *Picture* chooses between DLSS and FSR.
+If your card can use DLSS or FSR and the files are missing, the settings (**Ctrl+O**) have a button at the top: **Get NVIDIA DLSS** or **Get AMD FSR**.
+It downloads them once from NVIDIA's or AMD's own GitHub page, checks that they are exactly the files tested here, and switches them on right away. Nothing
+is downloaded until you click. *Upscaler* under *Picture* chooses between the two.
+
+To do it by hand, put these into the game folder, or for ERA into `Runtime\Heroes3D` in the game folder:
+
+- **NVIDIA RTX cards:** `nvngx_dlss.dll` from [NVIDIA's DLSS repository](https://github.com/NVIDIA/DLSS) (`lib/Windows_x86_64/rel`)
+- **Other cards:** `amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll` from the
+  [AMD FSR SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) (`Kits/FidelityFX/signedbin`, version 2.4)
 
 </details>
 
 <details>
 <summary><b>DLSS 5 (unofficial)</b></summary>
 
-If you have NVIDIA's `nvngx_dlssnr.dll` from the DLSS 5 tool you use, put it next to `h3rt.exe` and switch *DLSS 5 neural rendering* on under
-*Picture*. It isn't included here and the installer doesn't fetch it.
+If you have NVIDIA's `nvngx_dlssnr.dll` from the DLSS 5 tool you use, put it into the game folder (ERA: into `Runtime\Heroes3D` there) and switch *DLSS 5 neural rendering* on under
+*Picture*. It isn't included here, and neither the installer nor the button gets it.
 
 </details>
 

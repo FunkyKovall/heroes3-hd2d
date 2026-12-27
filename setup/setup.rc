@@ -11,9 +11,9 @@ BEGIN
 	BEGIN
 		BLOCK "040904b0"
 		BEGIN
-			VALUE "FileDescription", "Heroes III HD-2D setup"
+			VALUE "FileDescription", "Heroes3D setup"
 			VALUE "FileVersion", V_TEXT
-			VALUE "ProductName", "Heroes III HD-2D"
+			VALUE "ProductName", "Heroes3D"
 			VALUE "ProductVersion", V_TEXT
 			VALUE "CompanyName", "flamacore"
 			VALUE "LegalCopyright", "(c) 2026 flamacore, MIT licence"

@@ -19,7 +19,7 @@
 #include <stdint.h>
 
 #define H3RT_MAGIC 0x54525343u // "H3RT"
-#define H3RT_VERSION 3
+#define H3RT_VERSION 4
 #define H3RT_SLOTS 4
 #define H3RT_MAX_TRIS 262144
 #define H3RT_MAX_PICS 8192 // different sprites in a frame
@@ -117,6 +117,7 @@ typedef struct {
 	uint64_t image_bytes[H3RT_IMAGES];     // allocation sizes, for the OpenGL import
 	uint64_t handle[H3RT_IMAGES + 1];      // the images, then the fence: NT handles in the game process (it closes them)
 
+	volatile uint32_t get;    // game -> helper: get DLSS (1) or FSR (2) from its maker; the helper sets it back to 0
 	volatile uint32_t status; // H3RT_OK_* bits
 	char message[256];        // one line for the menu
 

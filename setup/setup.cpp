@@ -1,23 +1,22 @@
-// The installer: one file that finds the game, puts Heroes III HD-2D into it, updates it and takes it out again.
+// The installer: one file that finds the game, puts Heroes3D into it, updates it and takes it out again.
 //   setup.exe                                  asks what to do
 //   setup.exe --install "folder" [--dlss] [--quiet]     setup.exe --remove "folder" [--quiet]
 // What it does to the game: three files (they are inside this one, in a cabinet; Complete: ddraw.dll twice), one number in HD Mod's settings (hota.ini, WoG: era.ini, Complete: sod.ini); DLSS on request, from NVIDIA.
 #define NOMINMAX
 #include <windows.h>
-#include <bcrypt.h>
 #include <commctrl.h>
 #include <shellapi.h>
 #include <setupapi.h>
 #include <shlobj.h>
 #include <shlwapi.h>
-#include <winhttp.h>
 #include <cstdio>
 #include <functional>
 #include <string>
 #include <vector>
+#include "../helper/fetch.h"
 typedef std::wstring S;
 
-static const wchar_t *NAME = L"Heroes III HD-2D", *KEPT = L".before-hd";
+static const wchar_t *NAME = L"Heroes3D", *KEPT = L".before-hd";
 static const struct Game { const wchar_t *exe, *plain, *ini, *ini0; } GAMES[] = { // what HD Mod makes of each, and its settings; one folder can hold them all
 	{ L"\\h3hota HD.exe", L"\\h3hota.exe", L"\\_HD3_Data\\Settings\\hota.ini", L"\\_HD3_Data\\Settings\\#default#hota.ini" }, // Horn of the Abyss
 	{ L"\\h3era HD.exe", L"\\h3era.exe", L"\\_HD3_Data\\Settings\\era.ini", L"\\_HD3_Data\\Settings\\#default#era.ini" }, // Wake of Gods: ERA
@@ -26,9 +25,6 @@ static const struct Game { const wchar_t *exe, *plain, *ini, *ini0; } GAMES[] = 
 static const Game* COMPLETE = &GAMES[2];
 static const wchar_t *LAUNCHER = L"\\HD_Launcher.exe", *DATA = L"\\_HD3_Data", *DDRAW = L"\\ddraw.dll";
 static const wchar_t* OURS[] = { L"ddraw.dll", L"h3rt.exe", L"h3rt_nvngx.dll_forwarder.dll" }; // resources 1 .. 3
-static const wchar_t* DLSS = L"nvngx_dlss.dll"; // this very file is what was tested
-static const wchar_t* DLSS_URL = L"https://raw.githubusercontent.com/NVIDIA/DLSS/v310.9.1/lib/Windows_x86_64/rel/nvngx_dlss.dll";
-static const char* DLSS_SHA = "3975567b8943c53acce397f2b72380092f84f162d00b0d2c7d08a1025c563983";
 static const wchar_t* ERA_MOD = L"https://github.com/flamacore/heroes3-hd2d-era";
 static bool s_quiet;
 
@@ -153,29 +149,6 @@ static bool running(const S& d) // Windows lets nobody write to a program that i
 }
 
 // ---------------------------------------------------------------- the work: "" or what went wrong
-static bool read(const S& p, std::string& o)
-{
-	FILE* f = _wfopen(p.c_str(), L"rb");
-	if (!f) return false;
-	o.clear();
-	char b[1 << 16];
-	for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0;) o.append(b, n);
-	fclose(f);
-	return true;
-}
-static bool write(const S& p, const void* d, size_t n) // whole or not at all
-{
-	const S t = p + L".new";
-	HANDLE h = CreateFileW(t.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
-	if (h == INVALID_HANDLE_VALUE) return false;
-	DWORD k = 0;
-	bool ok = WriteFile(h, d, (DWORD)n, &k, nullptr) && k == n;
-	DWORD e = GetLastError();
-	CloseHandle(h);
-	if (ok && !(ok = MoveFileExW(t.c_str(), p.c_str(), MOVEFILE_REPLACE_EXISTING) != 0)) e = GetLastError();
-	if (!ok) DeleteFileW(t.c_str()), SetLastError(e);
-	return ok;
-}
 // "<Graphics.v2.Mode> = -1": how HD Mod draws; 4 is DirectDraw in 32 bits, which is where ours takes over
 static bool mode_at(const std::string& t, size_t& a, size_t& b) // its value: from a to b
 {
@@ -191,42 +164,13 @@ static bool mode_at(const std::string& t, size_t& a, size_t& b) // its value: fr
 	while (b < e && (t[b] == '-' || (t[b] >= '0' && t[b] <= '9'))) b++;
 	return true;
 }
-static std::string sha(const std::string& d)
-{
-	uint8_t h[32];
-	std::string o;
-	char x[3];
-	if (BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, (PUCHAR)d.data(), (ULONG)d.size(), h, 32)) return o;
-	for (uint8_t v : h) sprintf_s(x, "%02x", v), o += x;
-	return o;
-}
-static volatile LONG s_stop, s_part = -1; // cancelled; how much of the download, 0 .. 100
-static bool fetch(const S& url, std::string& o) // all of it, or false
-{
-	wchar_t host[256], path[2048];
-	URL_COMPONENTS u = { sizeof u };
-	u.lpszHostName = host, u.dwHostNameLength = 256, u.lpszUrlPath = path, u.dwUrlPathLength = 2048;
-	if (!WinHttpCrackUrl(url.c_str(), 0, 0, &u)) return false;
-	HINTERNET s = WinHttpOpen(NAME, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0), c = s ? WinHttpConnect(s, host, u.nPort, 0) : nullptr;
-	HINTERNET r = c ? WinHttpOpenRequest(c, nullptr, path, nullptr, nullptr, nullptr, u.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0) : nullptr;
-	DWORD code = 0, all = 0, k = 0, n = sizeof code;
-	bool ok = r && WinHttpSendRequest(r, nullptr, 0, nullptr, 0, 0, 0) && WinHttpReceiveResponse(r, nullptr) && WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &code, &n, nullptr) && code == 200;
-	if (ok) WinHttpQueryHeaders(r, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &all, &(n = sizeof all), nullptr);
-	std::vector<char> b(1 << 16);
-	while (ok && (ok = !s_stop && WinHttpReadData(r, b.data(), (DWORD)b.size(), &k)) && k) {
-		o.append(b.data(), k);
-		if (all) s_part = (LONG)(100. * o.size() / all);
-	}
-	for (HINTERNET h : { r, c, s }) if (h) WinHttpCloseHandle(h);
-	return ok && (!all || o.size() == all);
-}
 static S get_dlss(const S& d, const S& url)
 {
-	const S to = d + L"\\" + DLSS;
+	const S to = d + L"\\" + DLSS.name;
 	std::string x;
 	if (there(to)) return L""; // whoever put one there chose it
 	if (!fetch(url, x)) return s_stop ? L"DLSS was not downloaded." : L"DLSS could not be downloaded from NVIDIA's GitHub page. Everything else is in place; run this again later to add it.";
-	if (sha(x) != DLSS_SHA) return L"The DLSS file that arrived is not the expected one, so it was thrown away. Everything else is in place.";
+	if (sha(x) != DLSS.sha) return L"The DLSS file that arrived is not the expected one, so it was thrown away. Everything else is in place.";
 	return write(to, x.data(), x.size()) ? S() : L"DLSS could not be saved: " + why();
 }
 static UINT CALLBACK each_file(void* d, UINT m, UINT_PTR a, UINT_PTR)
@@ -279,8 +223,9 @@ static S remove(const S& d)
 		if (is_in(dd.substr(0, dd.rfind('\\'))) && !DeleteFileW(dd.c_str())) return L"ddraw.dll could not be removed: " + why();
 		if (there(dd + KEPT)) MoveFileW((dd + KEPT).c_str(), dd.c_str());
 	}
-	for (const wchar_t* f : { OURS[1], OURS[2], L"h3hd.ini", L"h3hd.log", L"h3rt.log" }) DeleteFileW((d + L"\\" + f).c_str());
-	if (read(d + L"\\" + DLSS, x) && sha(x) == DLSS_SHA) DeleteFileW((d + L"\\" + DLSS).c_str()); // (another one was the player's own doing)
+	for (const wchar_t* f : { OURS[1], OURS[2], L"h3hd.log", L"h3rt.log" }) DeleteFileW((d + L"\\" + f).c_str());
+	if (game_in(d) != &GAMES[1]) DeleteFileW((d + L"\\h3hd.ini").c_str()); // (WoG: the mod goes on with these settings)
+	for (const WebFile& w : { DLSS, FSR[0], FSR[1] }) if (read(d + L"\\" + w.name, x) && sha(x) == w.sha) DeleteFileW((d + L"\\" + w.name).c_str()); // (another one was the player's own doing)
 	size_t a, b, p, q;
 	for (const Game& g : GAMES) if (const S ini = d + g.ini; read(ini + KEPT, was) && mode_at(was, p, q) && read(ini, t) && mode_at(t, a, b)) { // only the drawing mode goes back: what was set since stays
 		t.replace(a, b - a, was, p, q - p);
@@ -366,7 +311,7 @@ static int work(const S& d, bool in, bool dlss, const S& url, bool raised) // 0:
 	}
 	if (in && game == &GAMES[1]) { // Wake of Gods: a mod of ERA by now, with updates of its own
 		Ask a;
-		a.title = L"For Wake of Gods it is a mod now", a.text = L"Get \"Heroes III HD-2D\" in the Heroes Launcher: ERA, then Mod Browser. It updates itself there.\n\nWithout the launcher: <a href=\"" + S(ERA_MOD) + L"\">" + ERA_MOD + L"</a>";
+		a.title = L"For Wake of Gods it is a mod now", a.text = L"Get \"Heroes3D\" in the Heroes Launcher: ERA, then Mod Browser. It updates itself there.\n\nWithout the launcher: <a href=\"" + S(ERA_MOD) + L"\">" + ERA_MOD + L"</a>";
 		if (s_quiet) { say(a.title, a.text, nullptr); return 1; }
 		a.links = { { 100, L"Show me the mod" } };
 		if (is_in(d)) a.links.insert(a.links.begin(), { 101, L"Remove the version in the game folder first\nThe game would keep using it instead of the mod." });
@@ -421,7 +366,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 	CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 	int n;
 	LPWSTR* v = CommandLineToArgvW(GetCommandLineW(), &n);
-	S dir, url = DLSS_URL;
+	S dir, url = DLSS.url;
 	bool in = false, out = false, dlss = false, raised = false;
 	for (int i = 1; i < n; i++) {
 		const S a = v[i];

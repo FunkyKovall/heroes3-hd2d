@@ -15,9 +15,9 @@ const Opt OPTS[] = {
 	I(vsync, "V-sync", nullptr, 0, 1, nullptr),
 	I(ui_text, "Clearer text", "Improves bitmap interface scaling, settings text and creature counts.", 0, 1, nullptr),
 	F(render_scale, "3D resolution", "Relative to the window", .5f, 2),
-	I(dlss, "Upscaling", "NVIDIA DLSS (RTX cards) or AMD FSR; needs their DLLs next to h3rt.exe", 0, 5, "Off\0Native\0Quality\0Balanced\0Performance\0Ultra performance\0"),
+	I(dlss, "Upscaling", "NVIDIA DLSS (RTX cards) or AMD FSR; the button above gets their files", 0, 5, "Off\0Native\0Quality\0Balanced\0Performance\0Ultra performance\0"),
 	I(upscaler, "Upscaler", "Automatic: DLSS if it can run, else FSR", 0, 2, "Automatic\0NVIDIA DLSS\0AMD FSR\0"),
-	I(dlss5, "DLSS 5 neural rendering", "Unofficial; needs nvngx_dlssnr.dll next to h3rt.exe", 0, 1, nullptr),
+	I(dlss5, "DLSS 5 neural rendering", "Unofficial; needs nvngx_dlssnr.dll (see the readme)", 0, 1, nullptr),
 	I(taa, "Anti-aliasing (TAA)", "When upscaling is off or missing", 0, 1, nullptr),
 	F(sharpen, "Sharpening", nullptr, 0, 1),
 	I(smooth, "Smooth motion", "Heroes and scrolling between two of the game's steps", 0, 1, nullptr),
@@ -141,7 +141,7 @@ void config_save()
 {
 	FILE* f = fopen(ini().c_str(), "w");
 	if (!f) { logf("can't write %s", ini().c_str()); return; }
-	fprintf(f, "; Heroes III HD-2D: Ctrl+O opens these settings in the game\n");
+	fprintf(f, "; Heroes3D: Ctrl+O opens these settings in the game\n");
 	for (const Opt& o : OPTS)
 		if (!o.key) fprintf(f, "\n; %s\n", o.label);
 		else fprintf(f, "%s = %g\n", o.key, get(o));
