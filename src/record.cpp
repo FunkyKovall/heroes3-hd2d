@@ -4,6 +4,7 @@
 // Addresses: h3hota.exe (HotA 1.8), h3era.exe (WoG) and HD Mod's own Heroes3.exe (Complete), all the code of Shadow of Death 3.2 with changes; HD Mod's own hooks stay in place.
 #include "scene.h"
 #include "config.h"
+#include "era_hd.h"
 #include <algorithm>
 #include <cmath>
 #include <mutex>
@@ -248,6 +249,8 @@ static const Img* image(const Def* d, int g, int f, int flag)
 			up.px[(size_t)(y + 1) * up.w + x + 1] = c, mask[(size_t)y * m.w + x] = true;
 			if (p != 5 && glows(c)) m.ex += m.ox + x, m.ey += m.oy + m.h - 1 - y, m.emit++, sum[0] += c & 255, sum[1] += c >> 8 & 255, sum[2] += c >> 16 & 255;
 		}
+	EraFrame{d->name, g, f, q->W, q->H}.paint(up.px.data() + up.w + 1,
+		m.ox, q->y + y0, m.w, m.h, up.w, flag >= -1 ? px.data() + y0 * q->w + x0 : nullptr, q->w);
 	if (m.emit) {
 		m.ex /= m.emit, m.ey /= m.emit;
 		for (int k = 0; k < 3; k++) m.glow |= (uint32_t)(sum[k] / m.emit) << (8 * k);
@@ -500,6 +503,7 @@ static void check_map(const char* adv)
 						if (kind == 1 && sub == 4 && p >= 240 && p <= 248) a = LIQ_LAVA;
 						out[Y * 32 + X] = (colour(def, p) & 0xffffff) | (uint32_t)a << 24;
 					}
+				EraFrame{def->name, 0, spr, f->W, f->H}.paint(out, 0, 0, 32, 32, 32, nullptr, 0, true);
 			}
 			it = have.emplace(key, at_).first;
 		}
@@ -820,6 +824,7 @@ static bool known()
 }
 bool record_init()
 {
+	era_init();
 	if (!known() || !(o_draw = (draw_t)hook_over(0x40f350, h_draw))) { logf("this isn't the game I know (HD Mod with HotA 1.8.1, WoG with ERA or Complete): its own picture stays"); return false; } // (over HD Mod's painter)
 	logf("map painter: %p, was %p", h_draw, o_draw);
 	battle_init();

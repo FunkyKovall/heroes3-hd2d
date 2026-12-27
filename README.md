@@ -267,3 +267,9 @@ This project is not affiliated with or endorsed by Ubisoft, the HotA Crew, the W
 Entertainment. You need your own copy of the game; no game files are distributed here. The pictures on this page are screenshots of the game.
 
 The source code is under the [MIT licence](LICENSE). Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+### Optional ERA HD artwork
+
+With Python 3.10+ and Pillow installed, run `python tools/import_era_hd.py "path/to/ERA HD mod" "path/to/game"`. The first directory should contain the mod's Data folder. This creates or replaces era_hd.pack in the game directory. No artwork is included.
+
+Enable **ERA HD graphics** under **Ctrl+O > Picture**, close the menu and restart the game. Check h3hd.log for the frame count and first applied replacement. Only matching frames are recolored at the original sprite dimensions. Unmatched frames retain their game artwork. Disable the option and restart to revert.

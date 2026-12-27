@@ -3,6 +3,7 @@
 // from the painter's own place that looks exactly as painted; the camera moves a little around it, light, shadows, water and
 // smoke are real. The game keeps running its town as always: all we need is in its memory. h3hota.exe as in record.cpp.
 #include "gfx.h"
+#include "era_hd.h"
 #include "rt.h"
 #include <compressapi.h>
 #include <algorithm>
@@ -500,6 +501,10 @@ static std::shared_ptr<const TownPic> picture(const int* b, int frame, int x0, i
 		uint32_t& c = pic->px[(size_t)y * w + x];
 		if (f < 1 && c) c = (uint32_t)((c >> 24) * f) << 24 | (uint32_t)((c >> 16 & 255) * f) << 16 | (uint32_t)((c >> 8 & 255) * f) << 8 | (uint32_t)((c & 255) * f);
 	}
+	EraFrame art{(const char*)d + 4, 0, 0, w, h};
+	if (b[0] >= 3 && frame) art.paint(pic->px.data(), 0, 0, w, h, w);
+	art.frame = frame;
+	art.paint(pic->px.data(), 0, 0, w, h, w);
 	std::unordered_map<int, float[6]> glow;
 	for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
 		uint32_t& c = pic->px[(size_t)y * w + x];
