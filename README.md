@@ -90,7 +90,7 @@ a battlefield, the siege castles, the water, the smoke and the weather. No art w
 - There are many mods for ERA, and I have only tried a few. The old Wake of Gods 3.58 without ERA is untested.
 
 If something breaks, open an [issue](https://github.com/flamacore/heroes3-hd2d/issues) with your graphics card, a screenshot, and `h3hd.log`, `h3rt.log` and `h3hd.ini` from the game
-folder. The logs contain the path of that folder, which may include your Windows user name.
+folder. (ERA: `Debug\Era\log.txt`, and the last two from `Runtime\Heroes3D`.) The logs contain the path of that folder, which may include your Windows user name.
 
 More to read: [how it works, and every setting](docs/HOW_IT_WORKS.md), [extras](docs/EXTRAS.md) (DLSS by hand, DLSS 5, HD Edition artwork) and [how to build it](docs/BUILDING.md).
 

@@ -42,7 +42,7 @@ class Pipe:
             return r.decode('latin1').strip()
         except OSError: return 'gone'
 def log():
-    try: return open(RUN+r'\h3hd.log',errors='replace').read()
+    try: return open(RUN+(r'\Debug\Era\log.txt' if MOD else r'\h3hd.log'),errors='replace').read()
     except OSError: return ''
 def shot(p,name):
     from PIL import Image

@@ -301,7 +301,11 @@ static DWORD WINAPI render_thread(void*)
 			SwapBuffers(s_dc);
 		}
 		frames++;
-		if (now - since > (g_test ? 3 : 10)) logf("%.0f frames/s", frames / (now - since)), frames = 0, since = now;
+		if (now - since > (g_test ? 3 : 10)) {
+			if (g_test || g_own == g_dir) logf("%.0f frames/s", frames / (now - since));
+			else LOGONCE("%.0f frames/s", frames / (now - since)); // (ERA's log is everybody's)
+			frames = 0, since = now;
+		}
 	}
 }
 

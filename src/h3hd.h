@@ -13,6 +13,7 @@ void logf(const char* fmt, ...);
 #define LOGONCE(...) do { static int n_ = 0; if (n_++ < 3) logf(__VA_ARGS__); } while (0)
 
 extern std::string g_dir;  // the game's folder, with the trailing backslash
+extern std::string g_own;  // where our settings and logs go: the same, but as a mod of ERA its Runtime\Heroes3D
 extern bool g_test;        // H3HD_TEST: on a desktop nobody sees, no sound, network or mouse; a pipe takes commands (test.cpp)
 extern HWND g_hwnd;
 

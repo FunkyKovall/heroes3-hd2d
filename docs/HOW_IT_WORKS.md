@@ -50,7 +50,7 @@ A ray from the cursor finds the thing or the ground it meets. The game is handed
 
 ## The ini file
 
-Press **Ctrl+O** in the game. Closing the menu writes `h3hd.ini` in the game folder, which you can also edit by hand while the game is closed. On the first start upscaling is set to Quality instead of Native on 4K monitors.
+Press **Ctrl+O** in the game. Closing the menu writes `h3hd.ini` in the game folder (as a mod of ERA: in `Runtime\Heroes3D` there), which you can also edit by hand while the game is closed. On the first start upscaling is set to Quality instead of Native on 4K monitors.
 
 | Tab | Key | Default | Values | |
 |---|---|---|---|---|

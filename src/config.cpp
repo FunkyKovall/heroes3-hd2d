@@ -1,4 +1,4 @@
-// The settings: their table, h3hd.ini in the game's folder.
+// The settings: their table, h3hd.ini in the game's folder (ERA: Runtime\Heroes3D).
 #include "h3hd.h"
 #include "config.h"
 #include <algorithm>
@@ -122,7 +122,7 @@ bool config_set(const char* key, float v)
 		}
 	return false;
 }
-static std::string ini() { return std::string(g_dir) + "h3hd.ini"; }
+static std::string ini() { return g_own + "h3hd.ini"; }
 void config_load()
 {
 	FILE* f = fopen(ini().c_str(), "r");

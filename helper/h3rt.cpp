@@ -9,7 +9,7 @@
  *   unofficial DLSS 5 neural rendering model. Needs NVIDIA's DLLs next to it, supplied by the player: nvngx_dlss.dll
  *   (DLSS) and nvngx_dlssnr.dll (DLSS 5, RTX 50 officially);
  * - or AMD FSR in its place, with AMD's amd_fidelityfx_loader_dx12.dll and amd_fidelityfx_upscaler_dx12.dll next to it.
- * Logs to h3rt.log.
+ * Logs to h3rt.log in the game's folder (as a mod of ERA: Runtime\Heroes3D).
  *
  * MIT licence (see LICENSE in this folder). */
 #define WIN32_LEAN_AND_MEAN
@@ -1040,7 +1040,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 	int argc;
 	LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
 	pid = argc > 1 ? (uint32_t)_wtoi(argv[1]) : 0;
-	_wfopen_s(&g_log, L"h3rt.log", L"w");
+	find_dirs();
+	_wfopen_s(&g_log, (web_dir + L"\\h3rt.log").c_str(), L"w");
 	if (!g_log) { // the game under Program Files: Windows redirects the 32-bit game's own files, not ours
 		wchar_t p[MAX_PATH + 16];
 		GetTempPathW(MAX_PATH, p);
@@ -1065,7 +1066,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 	swprintf_s(name, L"Local\\H3RT_%u_ack", pid);
 	HANDLE ack = OpenEventW(EVENT_MODIFY_STATE, FALSE, name);
 
-	find_dirs();
 	DeleteFileW((web_dir + L"\\" DLSS5_FILE L".old").c_str()); // (one that was in use when a new one came)
 	init_device();
 	if (getenv("H3RT_SYNCLOG")) // diagnostics: the shared fence and the request counters, every 100 ms

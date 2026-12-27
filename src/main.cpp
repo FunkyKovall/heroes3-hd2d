@@ -9,15 +9,24 @@
 std::string g_dir;
 bool g_test;
 HWND g_hwnd;
+std::string g_own;
 static FILE* g_log;
+static bool(__stdcall* s_era_log)(const char* source, const char* operation, const char* text); // (locks by itself)
 static CRITICAL_SECTION g_logcs;
 
 void logf(const char* fmt, ...)
 {
-	if (!g_log) return;
-	EnterCriticalSection(&g_logcs);
 	va_list a;
 	va_start(a, fmt);
+	if (s_era_log) {
+		char when[64], text[1024];
+		sprintf_s(when, "%lu ms, thread %lu", GetTickCount() % 10000000, GetCurrentThreadId());
+		vsnprintf(text, sizeof text, fmt, a);
+		s_era_log("Heroes3D", when, text);
+		return;
+	}
+	if (!g_log) return;
+	EnterCriticalSection(&g_logcs);
 	fprintf(g_log, "%7lu %5lu ", GetTickCount() % 10000000, GetCurrentThreadId());
 	vfprintf(g_log, fmt, a);
 	va_end(a);
@@ -275,13 +284,24 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID)
 	g_dir.resize(g_dir.find_last_of("\\/") + 1);
 	if (const size_t n = g_dir.size(); n > 11 && !_stricmp(g_dir.c_str() + n - 11, "\\_HD3_Data\\")) g_dir.resize(n - 10); // (Complete: HD Mod starts its own copy of the game in there)
 	InitializeCriticalSection(&g_logcs);
-	g_log = fopen((g_dir + "h3hd.log").c_str(), "w");
+	char us[MAX_PATH];
+	GetModuleFileNameA(inst, us, MAX_PATH);
+	const char* f = strrchr(us, '\\');
+	const bool plugin = f && _stricmp(f + 1, "ddraw.dll"); // (ours by another name)
+	g_own = g_dir;
+	if (plugin) { // what we write goes where ERA wants it
+		CreateDirectoryA((g_own += "Runtime\\").c_str(), nullptr);
+		CreateDirectoryA((g_own += "Heroes3D\\").c_str(), nullptr);
+		MoveFileA((g_dir + "h3hd.ini").c_str(), (g_own + "h3hd.ini").c_str()); // up to 0.1.17 it was in the game's folder (one that is there already stays)
+		for (const char* old : { "h3hd.log", "h3rt.log" }) DeleteFileA((g_dir + old).c_str());
+		if (const HMODULE m = GetModuleHandleA("era.dll")) (void*&)s_era_log = GetProcAddress(m, "WriteLog");
+	}
+	if (!s_era_log) g_log = fopen((g_own + "h3hd.log").c_str(), "w");
 	g_test = g_tests && getenv("H3HD_TEST");
 	logf("h3hd in %s%s", path, g_test ? " (test)" : "");
 	if (g_test) g_tests->init();
 	if (g_test && getenv("H3HD_ASLEEP")) return TRUE; // the game with only the tests' silence, as if we weren't installed
-	GetModuleFileNameA(inst, path, MAX_PATH);
-	if (const char* f = strrchr(path, '\\'); f && _stricmp(f + 1, "ddraw.dll")) take_mode(); // (ours by another name: a plugin)
+	if (plugin) take_mode();
 	full_screen_init();
 	return TRUE;
 }
