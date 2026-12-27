@@ -50,7 +50,10 @@ Press **Ctrl+O** in the game. Closing the menu writes `h3hd.ini` in the game fol
 | Tab | Key | Default | Values | |
 |---|---|---|---|---|
 | Picture | `on` | 1 | 0 or 1 | HD picture. Off: the game's own flat picture (Ctrl+Shift+O switches) |
+| Picture | `window_mode` | 0 | 0 follow HD Mod, 1 windowed, 2 borderless, 3 borderless with taskbar | Display mode. F4 switches between it and the window |
+| Picture | `era_hd` | 0 | 0 or 1 | ERA HD graphics. Artwork from `era_hd.pack`, made with `tools/import_era_hd.py`; needs a restart |
 | Picture | `vsync` | 0 | 0 or 1 | V-sync |
+| Picture | `ui_text` | 0 | 0 or 1 | Clearer text. Sharper interface, larger numbers on the stacks |
 | Picture | `render_scale` | 1 | 0.5 to 2 | 3D resolution. Relative to the window |
 | Picture | `dlss` | 1 | 0 off, 1 native, 2 quality, 3 balanced, 4 performance, 5 ultra performance | Upscaling. NVIDIA DLSS (RTX cards) or AMD FSR; needs their DLLs in the game folder |
 | Picture | `upscaler` | 0 | 0 automatic, 1 nvidia dlss, 2 amd fsr | Upscaler. Automatic: DLSS if it can run, else FSR |
@@ -63,6 +66,7 @@ Press **Ctrl+O** in the game. Closing the menu writes `h3hd.ini` in the game fol
 | Camera | `zoom` | 1.06 | 0.6 to 3 | Zoom. The mouse wheel over the map |
 | Camera | `tall` | 1.09 | 0.6 to 1.4 | Height of things. 1: as the artists drew them |
 | Battles | `battle` | 1 | 0 or 1 | Battles in 3D. Off: the game's own picture |
+| Battles | `creature_interp` | 0 | 0 off, 1 2x, 2 4x, 3 adaptive | Creature animation. Poses between the drawn ones, worked out on the graphics card; adaptive follows the frame rate |
 | Battles | `battle_pitch` | 47 | 15 to 75 | Camera angle. Middle mouse button turns the view, twice puts it back; the wheel zooms |
 | Battles | `battle_fov` | 66 | 15 to 70 | Field of view |
 | Battles | `battle_zoom` | 0.82 | 0.6 to 3 | Zoom |
@@ -116,10 +120,14 @@ Press **Ctrl+O** in the game. Closing the menu writes `h3hd.ini` in the game fol
 | Atmosphere | `bloom` | 0.5 | 0 to 1.5 | Bloom |
 | Atmosphere | `shafts` | 1.25 | 0 to 1.5 | Sun shafts |
 | Atmosphere | `haze` | 1.5 | 0 to 1.5 | Haze |
-| Atmosphere | `fog_smoke` | 1 | 0 or 1 | Smoke over the unexplored. Off: plain black, as in the original game (Ctrl+Shift+F switches) |
-| Atmosphere | `cloud_height` | 70 | 0 to 160 | Its height |
-| Atmosphere | `cloud_light` | 1 | 0.2 to 2 | Its brightness |
-| Atmosphere | `cloud_speed` | 1 | 0 to 4 | Its movement |
+| Atmosphere | `fog_smoke` | 1 | 0 black, 1 clouds, 2 starfield | Fog of war. What lies over the unexplored (Ctrl+Shift+F: the next one) |
+| Atmosphere | `cloud_height` | 70 | 0 to 160 | Cloud height |
+| Atmosphere | `cloud_light` | 1 | 0.2 to 2 | Cloud brightness |
+| Atmosphere | `cloud_speed` | 1 | 0 to 4 | Cloud movement |
+| Atmosphere | `star_density` | 0.5 | 0 to 1 | Star density |
+| Atmosphere | `star_brightness` | 1 | 0 to 3 | Star brightness |
+| Atmosphere | `star_twinkle` | 1 | 0 to 1.75 | Star twinkle. 0: steady light |
+| Atmosphere | `star_motion` | 1 | 0 to 3 | Star movement. 0: they stay in place |
 | Atmosphere | `volcano` | 1.1 | 0 to 2 | Volcano smoke. How thick; 0: the painted one |
 | Atmosphere | `volcano_height` | 1.27 | 0.3 to 2.5 | Its height |
 | Atmosphere | `volcano_width` | 0.64 | 0.4 to 2.5 | Its width |

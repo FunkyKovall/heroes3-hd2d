@@ -260,7 +260,7 @@ static void draw_def(int which, DefHead* d, int g, int f, int sx, int sy, int w,
 		const uint32_t under = *o;
 		(which == 2 ? o_def[0] : orig)(d, g, f, fx, fy, fw, fh, o, 0, 0, ow, oh, ow * 4, 0, which == 1 ? 0 : which == 2 ? 1 : last); // (HD Mod's spells draw nowhere but on the screen)
 		if (which == 2 && last & 255) for (int i = 0; i < ow * oh; i++) o[i] = (o[i] >> 1 & 0x7f7f7f) + (under >> 1 & 0x7f7f7f);
-	}, {d->name, g, f, d->w, d->h});
+	}, {d->name, g, f, d->w, d->h, creature});
 	if (p && (kind == K_THING || kind == K_FLAT) && !creature) foot = p->y + p->i.h - 3 - (kind == K_THING ? 9 : 0);
 	if (p && (creature || kind == K_THING) && p->i.emit > p->i.w * p->i.h * .10f) bits |= FX_GLOW; // made of fire
 	if (s_on && s_stack && creature && which == 1) label_of(s_stack, ax, (float)(top + foot));

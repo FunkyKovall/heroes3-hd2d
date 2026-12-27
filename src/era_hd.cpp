@@ -84,12 +84,23 @@ void EraFrame::paint(uint32_t* dst, int x, int y, int w, int h, int stride,
 	auto& src = pack.pixels;
 	src.resize(size_t(e.w) * e.h);
 	if (fseek(pack.file, e.offset, SEEK_SET) || fread(src.data(), 4, src.size(), pack.file) != src.size()) return;
+	const auto owner = [](uint32_t c) { return (c & 0xffffff) == 0xffff; }; // pure yellow there: the owner's colour goes here
+	if (tints) {
+		float a[4] = {}, b[4] = {}, far_ = 0;
+		for (int row = top; row < bottom; row++) for (int col = left; col < right; col++) {
+			const uint32_t p = dst[(row - y) * stride + col - x], c = src[(row - e.y) * e.w + col - e.x];
+			if ((p >> 24) == 255 && (c >> 24) > 191) for (int k = 0; k < 3; k++) a[k] += p >> 8 * k & 255, a[3] += p >> 8 * k & 255, b[k] += c >> 8 * k & 255, b[3] += c >> 8 * k & 255;
+		}
+		for (int k = 0; k < 3; k++) far_ = std::max(far_, fabsf(a[k] / std::max(a[3], 1.f) - b[k] / std::max(b[3], 1.f)));
+		if (g_test) logf("ERA HD: %.12s %d/%d is %.3f off, light %.2f", name, group, frame, far_, a[3] / std::max(b[3], 1.f));
+		if (far_ > .06f) return;
+	}
 	int used = 0;
 	for (int row = top; row < bottom; row++) for (int col = left; col < right; col++) {
 		uint32_t& p = dst[(row - y) * stride + col - x];
 		const uint32_t c = src[(row - e.y) * e.w + col - e.x];
 		// Preserve team colours, transparent edges, HD-2D shadows and water/road masks.
-		if ((terrain ? !(p >> 24) : (p >> 24) != 255) || (c >> 24) < 192) continue;
+		if ((terrain ? !(p >> 24) : (p >> 24) != 255) || (c >> 24) < 192 || owner(c)) continue;
 		if (indices && indices[(row - y) * indexStride + col - x] == 5) continue;
 		p = (p & 0xff000000) | (c & 0xffffff);
 		++used;

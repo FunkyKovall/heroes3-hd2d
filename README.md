@@ -51,8 +51,8 @@ finished picture, as in any other game.
 
 - 🗺️ **The adventure map in perspective:** hills of trees and rocks with real shadows, lava that glows, camp fires that light their
   surroundings. Zoom with the mouse wheel.
-- In **Ctrl+O**, select **Starfield** under **Fog of war**. Adjust star density, brightness, twinkle and movement. Set both animation sliders to zero for a static sky. Close the menu to save.
-- **Fog of war** - Press **Ctrl+Shift+F** to cycle through clouds, a starry night sky and solid black.
+- 🌫️ **A fog of war worth the name:** the unexplored world lies under slow, rolling smoke. Prefer a starry night sky, or the plain black of the
+  original? **Ctrl+Shift+F** goes through the three. The stars have settings for number, brightness, twinkle and movement.
 - 🌋 **Volcanoes that smoke:** thick, rolling clouds that glow at the crater, drift with the wind and shade the ground.
 - 🌊 **A living sea:** waves, foam, clear shallows, and boats and islands mirrored in the water.
 - ⚔️ **Battles in a real field:** trees, rocks and cliffs all around, for every kind of ground. Turn the view with the middle mouse button.
@@ -171,7 +171,7 @@ are not touched.
 |---|---|
 | **Ctrl+O** | Settings (Esc or Ctrl+O closes them) |
 | **Ctrl+Shift+O** | HD off and on, to compare with the original picture |
-| **Ctrl+Shift+F** | Cycle through clouds, starfield and black fog |
+| **Ctrl+Shift+F** | What lies over the unexplored: smoke, stars or plain black |
 | **F4** | Full screen and back, at any resolution. The picture is scaled up to the monitor; other proportions get black bars |
 | **Mouse wheel** | Zoom, on the map and in battles |
 | **Middle mouse button** | Turns the view in battles; twice puts it back |
@@ -189,15 +189,15 @@ Everything is in the menu (**Ctrl+O**) and applies at once.
 
 | Tab | What you can change |
 |---|---|
-| Picture | HD on/off, v-sync, 3D resolution, upscaling (DLSS or FSR), DLSS 5, TAA, sharpening, smooth motion |
+| Picture | HD on/off, display mode (windowed, borderless, borderless with the taskbar), ERA HD graphics, v-sync, clearer text, 3D resolution, upscaling (DLSS or FSR), DLSS 5, TAA, sharpening, smooth motion |
 | Camera | angle, field of view, zoom, height of things |
-| Battles | 3D on/off, angle, field of view, zoom, height of things, hexagons, grass |
+| Battles | 3D on/off, angle, field of view, zoom, height of things, hexagons, grass, smoother creature animation |
 | Towns | 3D on/off, camera movement, evening, sun direction, birds and snow, smoke and mist |
 | Ray tracing | on/off, traced shadows and ambient occlusion, bounced light, water reflections, rays per pixel, resolution |
 | DLSS 5 | strength, colour, style, model preset and more |
 | Light and shadow | sunlight, sky light, sun height and direction, shadows, ambient occlusion, fire and magic light, relief |
 | Ground and water | ground detail, waves, foam, water clarity, reflections |
-| Atmosphere | exposure, contrast, saturation, bloom, sun shafts, haze, the smoke over the unexplored (on/off, height, brightness, movement), volcano smoke (thickness, height, width, puffs, speed, wind, glow), depth of field |
+| Atmosphere | exposure, contrast, saturation, bloom, sun shafts, haze, fog of war (smoke, stars or black, and how they look), volcano smoke (thickness, height, width, puffs, speed, wind, glow), depth of field |
 
 Don't like one of them in 3D? *Battles in 3D* and *Towns in 3D* turn off separately. Every key of `h3hd.ini` and its default is listed in
 [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md#the-ini-file).
@@ -219,6 +219,23 @@ included. *Upscaler* under *Picture* chooses between DLSS and FSR.
 
 If you have NVIDIA's `nvngx_dlssnr.dll` from the DLSS 5 tool you use, put it in the game folder and switch *DLSS 5 neural rendering* on under
 *Picture*. It isn't included here and the installer doesn't fetch it.
+
+</details>
+
+<details>
+<summary><b>HD Edition artwork from ERA (optional)</b></summary>
+
+If you have the *HD Edition* mod for ERA, the renderer can show its artwork for the map, the towns and the spells, in any of the games. Nothing of it is included
+here: you make the pack yourself, from your own copy.
+
+1. Install [Python](https://www.python.org/downloads/) 3.10 or newer, then `pip install pillow`.
+2. Download [import_era_hd.py](tools/import_era_hd.py) and run
+   `python import_era_hd.py "path/to/the mod" "path/to/the game"`. The mod's folder is the one with `Data` in it. This writes `era_hd.pack` (about 340 MB)
+   into the game folder.
+3. Switch *ERA HD graphics* on under *Picture* (**Ctrl+O**) and restart the game.
+
+The pictures keep the size of the originals, so it is other artwork and not a higher resolution. What the mod doesn't have, such as most creatures in battles, stays as it is.
+
 </details>
 
 ## Known limitations
@@ -267,9 +284,3 @@ This project is not affiliated with or endorsed by Ubisoft, the HotA Crew, the W
 Entertainment. You need your own copy of the game; no game files are distributed here. The pictures on this page are screenshots of the game.
 
 The source code is under the [MIT licence](LICENSE). Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-### Optional ERA HD artwork
-
-With Python 3.10+ and Pillow installed, run `python tools/import_era_hd.py "path/to/ERA HD mod" "path/to/game"`. The first directory should contain the mod's Data folder. This creates or replaces era_hd.pack in the game directory. No artwork is included.
-
-Enable **ERA HD graphics** under **Ctrl+O > Picture**, close the menu and restart the game. Check h3hd.log for the frame count and first applied replacement. Only matching frames are recolored at the original sprite dimensions. Unmatched frames retain their game artwork. Disable the option and restart to revert.

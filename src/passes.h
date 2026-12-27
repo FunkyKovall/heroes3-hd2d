@@ -179,6 +179,7 @@ vec3 skyAt(vec3 d)
 	float mu = max(dot(d, u_sunw.xyz), 0.0);
 	return c + u_sunc * (0.28 * pow(mu, 8.0) + 0.9 * pow(mu, 300.0)) * min(u_sun.w, 1.0);
 }
+)" R"( // (a literal has a limit of 16 kB)
 float starHash(vec2 p) {
  vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));
  q += dot(q,q.yzx+33.33);
