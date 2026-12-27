@@ -11,7 +11,7 @@ if not exist build\test mkdir build\test
 del /q build\objs.txt 2>nul
 for %%f in (src\*.cpp) do if not %%~nf==test echo build\%%~nf.obj>>build\objs.txt
 for %%f in (imgui imgui_draw imgui_tables imgui_widgets imgui_impl_opengl3) do echo build\%%f.obj>>build\objs.txt
-set LINK_IT=link /nologo /DLL @build\objs.txt build\h3hd.res /DEF:src\ddraw.def /DEBUG /RELEASE /OPT:REF /OPT:ICF vendor\lib\glew32s.lib opengl32.lib user32.lib gdi32.lib winmm.lib ole32.lib dxguid.lib cabinet.lib
+set LINK_IT=link /nologo /DLL @build\objs.txt build\h3hd.res /DEF:src\ddraw.def /DEBUG /RELEASE /OPT:REF /OPT:ICF vendor\lib\glew32s.lib opengl32.lib user32.lib gdi32.lib winmm.lib ole32.lib dxguid.lib
 rem the players' one, and the same with the test tool in it (tools\h3.py starts that one)
 %LINK_IT% /OUT:build\ddraw.dll || exit /b 1
 %LINK_IT% build\test.obj /OUT:build\test\ddraw.dll || exit /b 1

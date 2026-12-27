@@ -2,7 +2,7 @@
 # far away. Writes src/towns.bin (own numbers only, none of the game's art). Run it after a change here; "towns.py T" also
 # shows town T's depth in work/towns/d<T>.png (needs work/towns/<T>.bin, from towndump.py).
 # Depth: 1 is the ground at the picture's lower edge; the ground goes away to a line at row H (above the picture).
-import sys,os,ctypes as C,numpy as np,cv2
+import sys,os,zlib,numpy as np,cv2
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); W,HH=800,374; H=-200.
 zg=lambda y:(HH-H)/(np.asarray(y,float)-H)
 # W k slope poly [base]: stands up: each column as far as the ground at its lower end (or at row base), times k; slope: how much farther with each px up
@@ -135,9 +135,7 @@ def town(k,bg=None):
     for f in t.get('flow',[]): flow[poly(f[2])]=(f[0],f[1])
     flow=cv2.GaussianBlur(flow,(0,0),1.5)
     return Z,sky,water,flow
-def pack(b):
-    cab=C.WinDLL('cabinet'); h=C.c_void_p(); assert cab.CreateCompressor(5,None,C.byref(h)) # LZMS
-    n=C.c_size_t(); o=C.create_string_buffer(len(b)+4096); assert cab.Compress(h,b,C.c_size_t(len(b)),o,C.c_size_t(len(o)),C.byref(n)); return o.raw[:n.value]
+def pack(b): return zlib.compress(b,9)
 def art(k):
     p=ROOT+'/work/towns/%d.bin'%k
     if not os.path.exists(p): return None

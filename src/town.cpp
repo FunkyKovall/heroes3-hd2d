@@ -5,7 +5,14 @@
 #include "gfx.h"
 #include "era_hd.h"
 #include "rt.h"
-#include <compressapi.h>
+#define STB_IMAGE_IMPLEMENTATION
+#define STB_IMAGE_STATIC
+#define STBI_ONLY_PNG // (its zlib)
+#define STBI_NO_STDIO
+#pragma warning(push, 0)
+#pragma warning(disable : 4505)
+#include <stb/stb_image.h>
+#pragma warning(pop)
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
@@ -131,20 +138,18 @@ static void light_up(const TownLand& land, int id, int w, int h, std::vector<uin
 		g.x = (g.x * g.n + (l.x + l.len * .5f) * l.len) / (g.n + l.len), g.y = (g.y * g.n + (l.y + .5f) * l.len) / (g.n + l.len), g.n += l.len;
 	}
 }
-static std::vector<uint8_t> data_of(int type) // towns.bin: where each town's part begins (13 numbers), then the parts, packed (Windows' LZMS)
+static std::vector<uint8_t> data_of(int type) // towns.bin: where each town's part begins (13 numbers), then the parts, each a zlib stream (Wine has no CreateDecompressor)
 {
 	std::vector<uint8_t> o;
 	HMODULE me;
 	GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (const char*)data_of, &me);
 	HRSRC r = FindResourceA(me, "TOWNS", (const char*)RT_RCDATA);
 	const uint8_t* p = r ? (const uint8_t*)LockResource(LoadResource(me, r)) : nullptr;
-	DECOMPRESSOR_HANDLE h;
-	if (!p || !CreateDecompressor(COMPRESS_ALGORITHM_LZMS, nullptr, &h)) return o;
+	if (!p) return o;
 	const uint32_t* at_ = (const uint32_t*)p;
-	SIZE_T n = 0;
 	o.resize(10 + TOWN_W * TOWN_H * 6 + (1 << 18));
-	if (!Decompress(h, (void*)(p + at_[type]), at_[type + 1] - at_[type], o.data(), o.size(), &n) || n < 10 + TOWN_W * TOWN_H * 6) o.clear(); else o.resize(n);
-	CloseDecompressor(h);
+	const int n = stbi_zlib_decode_buffer((char*)o.data(), (int)o.size(), (const char*)p + at_[type], at_[type + 1] - at_[type]);
+	o.resize(n < 10 + TOWN_W * TOWN_H * 6 ? 0 : n);
 	return o;
 }
 static void smooth_out(const std::vector<uint32_t>& art, std::vector<uint32_t>& out, int w, int h) // few colours were made more with dots: smoothed, where they aren't edges
