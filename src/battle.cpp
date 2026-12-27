@@ -5,6 +5,7 @@
 // The battle's coordinates: its picture's pixels, 800 x 556, the ground seen from straight above. h3hota.exe as in record.cpp.
 #include "scene.h"
 #include "config.h"
+#include "era_hd.h"
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
@@ -105,7 +106,7 @@ static int depth_of(const std::vector<uint8_t>& m, int w, int h, int below, int 
 
 // What draw puts into w x h pixels, cut from a canvas at cx, cy: over black and over white, which tells how solid it is.
 // It is drawn anew each time and found again by its look: the game changes palettes for its effects. foot: the canvas row that touches the ground
-template <class F> static const Pic* picture(int cx, int cy, int w, int h, int kind, int foot, F draw)
+template <class F> static const Pic* picture(int cx, int cy, int w, int h, int kind, int foot, F draw, EraFrame art = {})
 {
 	if (w < 1 || h < 1 || w > 1200 || h > 1000) return nullptr;
 	static std::vector<uint32_t> b, o, out;
@@ -127,6 +128,7 @@ template <class F> static const Pic* picture(int cx, int cy, int w, int h, int k
 			p = c(16) | c(8) << 8 | c(0) << 16 | (uint32_t)(kind == K_SOFT ? a : 255) << 24;
 			x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
 		}
+	art.paint(b.data(), cx, cy, w, h, w);
 	Pic p = { {}, 0, 0, 0, -1, g_atlas_gen };
 	if (x1 >= 0) {
 		const int P = 3, W = x1 - x0 + 1 + 2 * P, H = y1 - y0 + 1 + 2 * P; // (room for an outline)
@@ -258,7 +260,7 @@ static void draw_def(int which, DefHead* d, int g, int f, int sx, int sy, int w,
 		const uint32_t under = *o;
 		(which == 2 ? o_def[0] : orig)(d, g, f, fx, fy, fw, fh, o, 0, 0, ow, oh, ow * 4, 0, which == 1 ? 0 : which == 2 ? 1 : last); // (HD Mod's spells draw nowhere but on the screen)
 		if (which == 2 && last & 255) for (int i = 0; i < ow * oh; i++) o[i] = (o[i] >> 1 & 0x7f7f7f) + (under >> 1 & 0x7f7f7f);
-	});
+	}, {d->name, g, f, d->w, d->h});
 	if (p && (kind == K_THING || kind == K_FLAT) && !creature) foot = p->y + p->i.h - 3 - (kind == K_THING ? 9 : 0);
 	if (p && (creature || kind == K_THING) && p->i.emit > p->i.w * p->i.h * .10f) bits |= FX_GLOW; // made of fire
 	if (s_on && s_stack && creature && which == 1) label_of(s_stack, ax, (float)(top + foot));

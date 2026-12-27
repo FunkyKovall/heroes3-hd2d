@@ -10,6 +10,7 @@ Config cfg;
 const Opt OPTS[] = {
 	H("Picture"),
 	I(on, "HD picture", "Off: the game's own flat picture (Ctrl+Shift+O switches)", 0, 1, nullptr),
+	I(era_hd, "ERA HD graphics", "Use matching artwork from era_hd.pack. Restart the game to apply changes.", 0, 1, nullptr),
 	I(vsync, "V-sync", nullptr, 0, 1, nullptr),
 	F(render_scale, "3D resolution", "Relative to the window", .5f, 2),
 	I(dlss, "Upscaling", "NVIDIA DLSS (RTX cards) or AMD FSR; needs their DLLs in the game folder", 0, 5, "Off\0Native\0Quality\0Balanced\0Performance\0Ultra performance\0"),
