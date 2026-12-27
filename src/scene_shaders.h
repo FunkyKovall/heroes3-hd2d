@@ -77,6 +77,7 @@ static const char* BATTLE_FS = R"(#version 460 core
 layout(binding = 0) uniform sampler2D u_paint;
 uniform vec4 u_arena; // the field's place, the kind of ground, bits: 1 a siege, 2 a ship
 uniform int u_special;
+uniform float u_top; // the row where the ground begins
 layout(location = 0) out vec4 o_col;
 layout(location = 1) out vec4 o_kind; // lava, mud, ice
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -112,9 +113,9 @@ void main()
 	vec2 p = gl_FragCoord.xy - u_arena.xy;
 	int bits = int(u_arena.w), kind = int(u_arena.z);
 	float n = vnoise(p / 23.0) * 0.6 + vnoise(p / 9.0) * 0.4;
-	vec2 e = min(p - vec2(0.0, 92.0), vec2(800.0, 556.0) - p);
+	vec2 e = min(p - vec2(0.0, u_top + 2.0), vec2(800.0, 556.0) - p);
 	bool ship = (bits & 2) != 0, two = (bits & 4) != 0;
-	float top = two ? 0.0 : 90.0, a = two ? 0.0 : ship ? step(0.0, min(e.x, e.y)) : smoothstep(0.0, 46.0, min(e.x, e.y) - n * 26.0);
+	float top = two ? 0.0 : u_top, a = two ? 0.0 : ship ? step(0.0, min(e.x, e.y)) : smoothstep(0.0, 46.0, min(e.x, e.y) - n * 26.0);
 	vec3 c = pieces(p);
 	if (ship) { // the deck goes on, mirrored
 		float h = 554.0 - top, y = abs(mod(p.y - top, 2.0 * h) - h);
@@ -509,6 +510,7 @@ void main()
 	// e: the point it stands on and is enlarged around; 1: it turns to the camera there. f: its outline
 	int cell = gl_VertexID / 6, fx = int(s.d.z);
 	vec2 q = u_mode == 4 ? Q[gl_VertexID % 6] : (Q[gl_VertexID % 6] + vec2(cell % N, cell / N)) / float(N);
+	if ((u_mode == 2 || u_mode == 3) && (fx & 16) != 0) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; } // (a battlefield's painted background throws no shadow)
 	bool flip = (fx & 128) != 0;
 	v_c = s.c, v_rect = vec4(s.c.xy, s.b.xy), v_q = q * 2.0 - 1.0, v_fx = fx, v_line = s.f, v_lift = s.e.w;
 	vec2 full = s.a.zw + vec2(q.x, 1.0 - q.y) * s.b.xy; // from the left, from below
@@ -693,7 +695,7 @@ void main()
 		float hi = max(rgb.r, max(rgb.g, rgb.b)), lo = min(rgb.r, min(rgb.g, rgb.b));
 		e = rgb * smoothstep(0.6, 0.85, hi) * smoothstep(0.25, 0.5, hi - lo) * 1.6 * u_cardp.w * ((v_fx & 2) != 0 ? 1.0 : u_cardp.x);
 	}
-	if ((v_fx & 16) != 0) e = rgb * 0.35;
+	if ((v_fx & 16) != 0) e = rgb * (u_nearer == 0.0 ? 0.35 : 0.08);
 	float d = step(0.5, a);
 	o_color = o_albedo = vec4(rgb, a);
 	o_normal = vec4(dirView(n), d);

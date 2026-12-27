@@ -34,7 +34,17 @@ bool battle_on()
 	return false;
 }
 static bool on_top() { return *(char**)(WM + 0x54) == dialog(); }
-static bool ours() { return battle_on() && (s_on || on_top()); } // what is drawn now belongs on the field
+typedef void(__thiscall* window_t)(char*, int, int, int);
+static window_t o_window;
+static int s_window; // inside a window that draws itself (one that opens does it before it's on the game's list)
+static void __fastcall h_window(char* d, int, int show, int from, int to)
+{
+	const int other = d != dialog();
+	s_window += other;
+	o_window(d, show, from, to);
+	s_window -= other;
+}
+static bool ours() { return battle_on() && !s_window && (s_on || on_top()); } // what is drawn now belongs on the field
 static bool to_field(const void* buf, int x, int y, int w, int h) { return buf == *(void**)(SCREEN + 0x30) && x < s_x0 + PAINT_W && x + w > s_x0 && y < s_y0 + PAINT_H && y + h > s_y0; }
 
 // ---------------------------------------------------------------- pictures and how deep they are
@@ -151,17 +161,17 @@ static struct { int x0, y0, x1, y1; } s_shot; // a missile's way, from foot to f
 static bool s_missile;
 static int s_spell = -1;       // the row a spell stands on
 
-static void add(const Pic* p, int left, int top, int canvas_w, bool mirror, int foot, float ax, int fx, uint32_t uid, int type, uint32_t line, bool turn) // left, top: where the canvas is on the field
+static Spr sprite(const Pic* p, int left, int top, int canvas_w, bool mirror, int foot, float ax, int fx, uint32_t uid, int type, uint32_t line, bool turn) // left, top: where the canvas is on the field
 {
-	if (!p) return;
 	Spr s = {};
 	s.x = OX + left + (mirror ? canvas_w - p->x - p->i.w : p->x), s.y = OY + top + p->y + p->i.h + p->below;
 	s.u = p->i.u, s.v = p->i.v, s.w = p->i.w, s.h = p->i.h, s.layer = p->i.layer, s.ox = 0, s.oy = (int16_t)p->below;
 	s.fx = (uint8_t)(fx | (mirror ? 128 : 0)), s.shape = (uint16_t)shape_slot(p->shape), s.type = (uint16_t)type, s.uid = uid;
 	s.ex = p->i.ex, s.ey = p->i.ey + p->below, s.emit = p->i.emit, s.glow = p->i.glow;
 	s.ax = ax > -1e8f ? OX + ax : s.x + s.w / 2.f, s.ay = (float)(OY + top + foot), s.scale = 1, s.line = line, s.turn = turn;
-	(s_on ? s_rec : s_after).push_back(s), s_dirty = true;
+	return s;
 }
+template <class... A> static void add(const Pic* p, A... a) { if (p) (s_on ? s_rec : s_after).push_back(sprite(p, a...)), s_dirty = true; }
 
 struct FrameHead { void* vt; char name[12]; uint32_t _[3]; int32_t bytes, _1, packing, W, H, w, h, x, y; };
 struct DefHead { void* vt; char name[12]; uint32_t _[3]; struct { int32_t n, room; FrameHead** f; }** group; void *pal16, *pal24; int32_t groups; int32_t* have; int32_t w, h; };
@@ -433,7 +443,8 @@ static const Kit KITS[12] = {
 static const Kit COVE = { "AWAO", "BBRB", 190, .5f, { { .40f, .42f, .52f }, { .98f, .70f, .44f } }, { .42f, .38f, .32f, 0 }, { 0x5d7a30, 0x74842c, 0x4a6a2c } }; // the pirates' own shore
 static const Kit CURSED = { "DDDS", "RRSR", 170, 1.1f, { { .16f, .15f, .20f }, { .42f, .39f, .42f } }, { .33f, .30f, .32f, 0 }, { 0x4a4438, 0x54483a, 0x3e3a34 } };
 static const Kit CLOUDS = { "R", "R", 0, .8f, { { .30f, .50f, .82f }, { .84f, .90f, .97f } }, { .84f, .88f, .96f, 0 }, { 0, 0, 0 } };
-static const Kit& kit_of(const MapData& m) { return m.siege == 10 ? COVE : m.special == 9 && !m.siege ? CLOUDS : m.siege ? KITS[std::clamp(m.ground, 0, 11)] : m.special == 2 || m.special == 4 ? CURSED : m.special == 7 ? KITS[T_LAVA] : m.special == 8 ? KITS[T_ROUGH] : KITS[std::clamp(m.ground, 0, 11)]; }
+static const Kit BARE = { "R", "R", 0, 0, {}, { .42f, .42f, .40f, 0 }, {} }; // a mod's
+static const Kit& kit_of(const MapData& m) { return !m.back.empty() ? BARE : m.siege == 10 ? COVE : m.special == 9 && !m.siege ? CLOUDS : m.siege ? KITS[std::clamp(m.ground, 0, 11)] : m.special == 2 || m.special == 4 ? CURSED : m.special == 7 ? KITS[T_LAVA] : m.special == 8 ? KITS[T_ROUGH] : KITS[std::clamp(m.ground, 0, 11)]; }
 static uint32_t s_seed;
 static void make_plants(MapData& m)
 {
@@ -464,7 +475,7 @@ static void make_plants(MapData& m)
 		if (c == 'C') p.r = .33f * a, p.g = .47f * a, p.b = .20f * a;
 		m.plants.push_back(p);
 	};
-	if (m.ground != T_WATER && m.special != 9) {
+	if (m.ground != T_WATER && m.special != 9 && m.back.empty()) {
 		for (int i = 0; i < 70; i++) put(k.tall, -330 + 1460 * rnd(), -40 - 150 * rnd(), 1.f);  // the edge of the wood
 		for (int i = 0; i < 60; i++) put(k.tall, rnd() > .5f ? -90 - 260 * rnd() : PAINT_W + 90 + 260 * rnd(), -60 + 420 * rnd(), .9f);
 		for (int i = 0, t = 0; i < k.many * 3 && t < k.many; i++) { const float x = -1300 + 3400 * rnd(), y = -60 - 1000 * rnd(); if (noise(x / 210 + 40, y / 190 + 20) > .40f) put(k.tall, x, y, 1.1f), t++; }
@@ -517,8 +528,35 @@ static void check_arena()
 		if (blue > 6) m->deck = 2;
 	}
 	m->paint.resize(PAINT_W * PAINT_H);
+	const char* name = *(char**)(cm + 0x13464); // (the game's own are all CmBk.., HotA's and the towns' stay as they are)
+	if (cfg.mod_fields && !m->siege && !m->deck && name && readable(name, name + 5) && _strnicmp(name, "CmBk", 4) && !GetModuleHandleA("HotA.dll")) {
+		static float part[136][16][3]; // where its ground begins: rows and those above them differ most, in most parts of their width, and rather low
+		memset(part, 0, sizeof part);
+		for (int y = 54; y < 136; y++) for (int x = 0; x < PAINT_W; x++) for (int i = 0; i < 3; i++) part[y][x / 50][i] += (px(x, y) >> (8 * i) & 255) / 50.f;
+		float most = 0;
+		for (int y = 62; y < 128; y++) {
+			float d[16] = {};
+			for (int k = 0; k < 16; k++) for (int i = 0; i < 3; i++) { float a = 0; for (int j = 0; j < 8; j++) a += part[y + j][k][i] - part[y - 1 - j][k][i]; d[k] += fabsf(a); }
+			std::sort(d, d + 16);
+			const float v = (d[4] + d[5] + d[6] + d[7] + d[8] + d[9] + d[10] + d[11]) * (1 + std::min(y - 56, 48) / 32.f);
+			if (v > most) most = v, m->top = y;
+		}
+		constexpr int UP = 330; // more sky, or ceiling: its highest row goes on and melts into one colour
+		m->back.resize((size_t)PAINT_W * (UP + m->top));
+		for (int y = 0; y < m->top; y++) for (int x = 0; x < PAINT_W; x++) m->back[(size_t)(UP + y) * PAINT_W + x] = px(x, y) & 0xffffff;
+		for (int y = UP - 1; y >= 0; y--) for (int x = 0; x < PAINT_W; x++) {
+			const uint32_t* u = &m->back[(size_t)(y + 1) * PAINT_W];
+			const int d = 2 + (UP - y) / 3, a = std::max(x - d, 0), b = std::min(x + d, PAINT_W - 1);
+			uint32_t c = 0;
+			for (int s = 0; s < 24; s += 8) c |= (((u[a] >> s & 255) + (u[b] >> s & 255) + 2 * (u[x] >> s & 255) + 2) / 4) << s;
+			m->back[(size_t)y * PAINT_W + x] = c;
+		}
+		m->special = -1;
+		logf("a mod's battlefield: %.12s, its ground from row %d", name, m->top);
+	}
 	const Kit& kit = kit_of(*m);
 	memcpy(m->sky, kit.sky, sizeof m->sky), memcpy(m->rock, kit.rock, sizeof m->rock);
+	if (!m->back.empty()) for (int i = 0; i < 6; i++) m->sky[i / 3][i % 3] = (m->back[PAINT_W / 2] >> (16 - 8 * (i % 3)) & 255) / 255.f;
 	float sum[3] = {};
 	for (int y = 0; y < PAINT_H; y++)
 		for (int x = 0; x < PAINT_W; x++) {
@@ -544,7 +582,7 @@ static void check_arena()
 		if (m->deck) z = aboard(m->deck, x, y) < -3 ? 0.f : std::max(-130.f, -130 + island(x, y) * (150 + 260 * ridge(x / 240 + 3, y / 240 + 8)));
 		l.z[(size_t)j * l.w + i] = z;
 	}
-	if (m->deck || m->special == 6 || (m->ground == T_SWAMP && m->special < 0)) for (int j = 0; j < l.sh; j++) for (int i = 0; i < l.sw; i++) {
+	if (m->deck || m->special == 6 || (m->ground == T_SWAMP && m->special < 0 && m->back.empty())) for (int j = 0; j < l.sh; j++) for (int i = 0; i < l.sw; i++) {
 		const float x = i * 4.f + 2 - m->ox, y = j * 4.f + 2 - m->oy, d = out(x, y), n = noise(i / 23.f + 3, j / 15.f) * .7f + noise(i / 7.f, j / 6.f) * .3f;
 		l.shore[(size_t)j * l.sw + i] = m->deck ? std::min(aboard(m->deck, x, y) * 1.2f, 60 - 150 * island(x, y)) : m->special == 6 ? 34 - d * .16f + (n - .5f) * 36 : d < 20 ? -20.f : (n - .60f) * 90;
 	}
@@ -590,6 +628,22 @@ static void publish()
 	for (int flat = 1; flat >= 0; flat--) {
 		for (auto* l : { &now_, &more, &s_rays }) for (const Spr& s : *l) if (((s.fx & FX_FLAT) != 0) == (flat != 0)) w->spr.push_back(s);
 		if (flat) w->flats = (int)w->spr.size();
+		if (flat && !m.back.empty()) for (int i = -2; i <= 2; i++) { // a mod's painting behind the field, mirrored on to both sides, where it melts into its sky
+			constexpr float S = 2, W = PAINT_W * S - 2;
+			const int h = (int)m.back.size() / PAINT_W;
+			const uint32_t sky = m.back[PAINT_W / 2];
+			const Pic* p = picture(0, 0, PAINT_W, h, K_SOFT, h, [&](uint32_t* o, int, int) {
+				std::copy(m.back.begin(), m.back.end(), o);
+				if (abs(i) == 2) for (int k = 0; k < PAINT_W * h; k++) {
+					const int x = k % PAINT_W, t = (i < 0 ? PAINT_W - x : x) * 256 / PAINT_W;
+					o[k] = (((o[k] & 0xff00ff) * (256 - t) + (sky & 0xff00ff) * t) >> 8 & 0xff00ff) | (((o[k] & 0xff00) * (256 - t) + (sky & 0xff00) * t) >> 8 & 0xff00);
+				}
+			});
+			if (!p) break;
+			Spr s = sprite(p, (int)(i * W), 24 - h, PAINT_W, i & 1, h, i * W + PAINT_W / 2, FX_PATH, 0x35000 + (i + 3) * 8, 0, 0, false);
+			s.scale = S, s.emit = 0;
+			w->spr.push_back(s);
+		}
 	}
 	w->stands = (int)w->spr.size() - w->flats;
 	auto b = std::make_shared<Battle>();
@@ -764,5 +818,6 @@ void battle_init()
 	o_pcx8 = (pcx_t)over(0x44f940, h_pcx8), o_pcx16 = (pcx_t)over(0x44df80, h_pcx16);
 	o_label = (own_t)over(0x495460, h_label), o_stack = (stack_t_)over(0x43de60, h_stack);
 	o_shoot = (shoot_t)over(0x43efe0, h_shoot), o_spell = (spell_t)over(0x496590, h_spell), o_redraw = (redraw_t)over(0x493fc0, h_redraw);
+	o_window = (window_t)over(0x5ff5e0, h_window);
 	s_ok = ok;
 }

@@ -71,6 +71,8 @@ struct MapData {
 	std::vector<Plant> plants;    // what stands around (nature.cpp)
 	float sky[2][3] = {}, rock[4] = {}; // colours: overhead, at the horizon; of the mountains, how much snow is on them
 	uint32_t avg = 0;             // the ground's
+	int top = 90;                 // the row of the picture where the ground begins
+	std::vector<uint32_t> back;   // PAINT_W wide, XRGB: what a mod's battlefield has painted behind that, and more sky; empty: ours grows there
 	bool moonlit = false;         // painted at night: its snow isn't white
 };
 constexpr int PAINT_W = 800, PAINT_H = 556;

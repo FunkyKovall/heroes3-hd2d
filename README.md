@@ -165,7 +165,7 @@ For the [ERA package](https://github.com/ERA-Projects/era-project-eng) it is a m
 1. If you used our installer in this game before, run it again and click *Remove*.
 2. In the Heroes Launcher, open **ERA > Mod Browser**, install **Heroes3D** and switch it on in the *Mod Manager*. By hand: download
    [heroes3-hd2d-era](https://github.com/flamacore/heroes3-hd2d-era) as a zip and unpack it as `Mods\Heroes3D`.
-3. Start `HD_Launcher.exe` in the game folder and choose **32-bit DirectDraw** as the graphics mode.
+3. Start the game. HD Mod can stay in any graphics mode.
 
 **DLSS and FSR:** press **Ctrl+O** in the game and click the button at the top. The files are kept in `Runtime\Heroes3D`, so an update of the mod doesn't remove them.
 
@@ -266,7 +266,7 @@ The pictures keep the size of the originals, so it is other artwork and not a hi
 - **HD Mod is a must.** Started without it, the game keeps its own picture.
 - **Wake of Gods needs ERA.** The old stand-alone version (3.58) is untested. There are
   many mods for ERA, and only a few of them were tried. ERA 3.0 isn't out yet, so it is untested too.
-- **If you pick another graphics mode in HD Mod's launcher,** this renderer stays off. Choose *32-bit DirectDraw* again, or run the installer again.
+- **If you pick another graphics mode in HD Mod's launcher,** this renderer stays off (not with ERA, where the mode doesn't matter). Choose *32-bit DirectDraw* again, or run the installer again.
 
 ## 🚩 Bug and crash reports
 

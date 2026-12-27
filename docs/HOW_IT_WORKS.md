@@ -27,6 +27,8 @@ Nothing is stored: every picture is taken from the running game after the game h
 HotA, ERA's Wake of Gods and Complete under HD Mod are all built on Shadow of Death 3.2, so most of the code sits at the same addresses. These things differ:
 - **Heroes on the map:** plugins put more hero classes into the game's tables. So the game's own code is asked which picture belongs to a hero.
 - **Obstacles in battle:** HotA draws them the way it draws creatures, the original game the way it draws missiles. The battlefield's list of obstacles tells them apart.
+- **Battlefields of mods:** a background whose name doesn't start with `CmBk` comes from a mod. Its floor becomes the ground like the game's own, and what is painted above the floor stands behind the field, in place of our trees and hills.
+- **HD Mod's graphics mode:** as a mod of ERA, ours is loaded before HD Mod reads its settings and answers "4" (32-bit DirectDraw) when it asks. `era.ini` is not changed.
 - **ERA slows down the message loop:** its hook on `PeekMessageA` sleeps on every second call, and the graphics driver's own threads were caught by it (3 frames a second). Now only the game's thread goes through it.
 - **HD Mod's names:** `HD_WOG.dll` and `era.ini`, or `HD_SOD.dll` and `sod.ini`, instead of `HD_HOTA.dll` and `hota.ini`.
 - **Where Complete starts:** GOG's `Heroes3.exe` is version 4.0 with other addresses. HD Mod leaves it alone and runs its own copy of 3.2, `_HD3_Data\Heroes3.exe`, with the game folder as the current one. Windows looks for `ddraw.dll` beside the program first, so a copy has to be in `_HD3_Data`.

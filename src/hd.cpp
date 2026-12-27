@@ -252,7 +252,7 @@ static void build_rt_scene(const World& f, const std::vector<Inst>& in, H3rtTrac
 	uint32_t pics = 0;
 	for (int i = f.flats; i < f.flats + f.stands; i++) {
 		const Inst& s = in[i];
-		if (f.spr[i].fx & FX_SOFT) continue;
+		if (f.spr[i].fx & (FX_SOFT | FX_PATH)) continue;
 		const auto it = s_pics.find(pic_key(f.spr[i].u, f.spr[i].v, f.spr[i].layer));
 		if (it == s_pics.end()) continue;
 		Pic& p = it->second;
@@ -440,7 +440,7 @@ static void compose(const World& f) // the ground's picture, a texel per pixel o
 	glDisable(GL_DEPTH_TEST), glDisable(GL_BLEND);
 	if (const MapData& m = *f.map; !m.paint.empty()) {
 		glUseProgram(p_battle);
-		glUniform4f(L(p_battle, "u_arena"), (float)m.ox, (float)m.oy, (float)m.ground, (float)((m.siege > 0) + (m.deck ? 2 : 0) + (m.deck == 2 ? 4 : 0))), glUniform1i(L(p_battle, "u_special"), m.special);
+		glUniform4f(L(p_battle, "u_arena"), (float)m.ox, (float)m.oy, (float)m.ground, (float)((m.siege > 0) + (m.deck ? 2 : 0) + (m.deck == 2 ? 4 : 0))), glUniform1i(L(p_battle, "u_special"), m.special), glUniform1f(L(p_battle, "u_top"), (float)m.top);
 		glBindTextureUnit(0, t_paint);
 	} else {
 	glUseProgram(p_compose);
@@ -801,7 +801,8 @@ GLuint hd_render(const World& a, const World& b, float t, int ow, int oh, double
 	if (fight && h.battle_grass > 0) {
 		static const float MUCH[12] = { .30f, .03f, 1, 0, .7f, .4f, 0, 0, 0, 0, 1, .12f }; // by T_..
 		const int sp = b.map->special;
-		const float much = (sp == 5 || sp == 3 ? .8f : sp >= 0 && sp != 6 ? 0.f : MUCH[std::clamp(b.map->ground, 0, 11)]) * (b.map->siege ? .5f : 1.f);
+		const int red = b.map->avg & 255, green = b.map->avg >> 8 & 255, blue = b.map->avg >> 16 & 255;
+		const float much = (sp == 5 || sp == 3 ? .8f : sp >= 0 && sp != 6 ? 0.f : MUCH[std::clamp(b.map->ground, 0, 11)]) * (b.map->siege ? .5f : !b.map->back.empty() && green < std::max(red, blue) * 1.03f ? 0.f : 1.f); // (none in a mod's halls)
 		if (much > 0) {
 			scene_uniforms(p_grass, sw, sh, jx, jy, time);
 			glUniform4f(L(p_grass, "u_grid"), b.map->ox - 520.f, b.map->oy - 420.f, 7, 262);

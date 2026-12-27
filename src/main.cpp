@@ -237,6 +237,33 @@ extern "C" HRESULT WINAPI DirectDrawCreate(GUID* id, LPDIRECTDRAW* out, IUnknown
 extern "C" HRESULT WINAPI DirectDrawCreateEx(GUID*, LPVOID* out, REFIID, IUnknown*) { logf("DirectDrawCreateEx"); *out = &s_dd; return DD_OK; }
 extern "C" HRESULT WINAPI DirectDrawEnumerateA(LPDDENUMCALLBACKA cb, LPVOID ctx) { if (cb) cb(nullptr, (LPSTR) "Primary Display Driver", (LPSTR) "display", ctx); return DD_OK; }
 
+// As a mod of ERA we are there before HD Mod reads its settings. It keeps the graphics mode in a variable of patcher_x86.dll
+// (baratorch's own library, which ERA uses too): whoever asks for it gets 4, DirectDraw in 32 bits, which is where we take
+// over. The player's choice in era.ini stays as it is: mode 4 without us can end the game at its start (it wants the
+// full screen at whatever size the game has).
+struct PatchVar { virtual int WINAPI size() = 0; virtual int WINAPI unused() = 0; virtual int* WINAPI value() = 0; };
+static PatchVar*(WINAPI* o_var)(void*, const char*);
+static PatchVar* WINAPI h_var(void* p, const char* name)
+{
+	PatchVar* v = o_var(p, name);
+	if (v && name && !strcmp(name, "HD.Option.ColorMode")) {
+		int* m = v->value();
+		LOGONCE("HD Mod's graphics mode: %d, now 4", *m);
+		*m = 4;
+	}
+	return v;
+}
+static void take_mode()
+{
+	HMODULE m = GetModuleHandleA("patcher_x86.dll");
+	auto get = m ? (void***(WINAPI*)())GetProcAddress(m, "_GetPatcherX86@0") : nullptr;
+	void*** p = get ? get() : nullptr;
+	DWORD old;
+	if (!p || !VirtualProtect(&(*p)[13], 4, PAGE_EXECUTE_READWRITE, &old)) { logf("HD Mod's graphics mode: not found, it has to be 4 in era.ini"); return; }
+	(void*&)o_var = (*p)[13], (*p)[13] = h_var; // VarFind
+	VirtualProtect(&(*p)[13], 4, old, &old);
+}
+
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID)
 {
 	if (reason != DLL_PROCESS_ATTACH) return TRUE;
@@ -252,6 +279,9 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID)
 	g_test = g_tests && getenv("H3HD_TEST");
 	logf("h3hd in %s%s", path, g_test ? " (test)" : "");
 	if (g_test) g_tests->init();
+	if (g_test && getenv("H3HD_ASLEEP")) return TRUE; // the game with only the tests' silence, as if we weren't installed
+	GetModuleFileNameA(inst, path, MAX_PATH);
+	if (const char* f = strrchr(path, '\\'); f && _stricmp(f + 1, "ddraw.dll")) take_mode(); // (ours by another name: a plugin)
 	full_screen_init();
 	return TRUE;
 }
